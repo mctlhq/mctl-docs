@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.74](https://github.com/mctlhq/mctl-docs/compare/0.1.73...0.1.74) (2026-12-03)
+
+
+### Bug Fixes
+
+* **seo:** send X-Robots-Tag noindex on non-canonical docs hosts ([d92f249](https://github.com/mctlhq/mctl-docs/commit/d92f249ac1c4fecfff707240076c194696922bc5))
+* **seo:** send X-Robots-Tag noindex on non-canonical docs hosts ([94647ba](https://github.com/mctlhq/mctl-docs/commit/94647ba0a29d8431fba94b356741d170a5da9f90))
+
 ## [0.1.73](https://github.com/mctlhq/mctl-docs/compare/0.1.72...0.1.73) (2026-11-21)
 
 
