@@ -2,7 +2,7 @@
 
 > This document bundles the entire documentation set of the MCTL AI-Native Kubernetes & GitOps Platform into a single unified file designed for LLMs with large context windows (1M+ tokens).
 
-Generated: 2026-12-10T23:41:27.350Z
+Generated: 2026-12-10T23:57:54.386Z
 Total Files Included: 34
 
 ================================================================================
@@ -4060,8 +4060,8 @@ the same values already written to the audit row.
 | `mctl.tool.name` | string | shipped | The MCTL tool invoked. |
 | `mctl.tool.status` | string | shipped | Outcome of the tool call. Bounded set. |
 | `mctl.user.id` | int | shipped | The upstream principal the call ran under. |
-| `mcp.method.name` | string | shipped | The MCP method (`Mcp-Method`), for example `tools/call`. Upstream name. |
-| `mcp.protocol.version` | string | shipped | The negotiated MCP protocol version. Upstream name. |
+| `mcp.method.name` | string | shipped after 0.164.0 | The MCP method (`Mcp-Method`), for example `tools/call`. Upstream name. Releases up to 0.164.0 emit `mcp.method`; see the mapping section. |
+| `mcp.protocol.version` | string | shipped after 0.164.0 | The negotiated MCP protocol version. Upstream name. Releases up to 0.164.0 emit `mcp.protocol_version`. |
 
 An attribute that was not captured is **omitted rather than written empty**.
 An absent attribute is itself information; an empty one is a value that reads
@@ -4134,9 +4134,14 @@ a policy decision is a point in time inside the span that caused it.
 Upstream defines MCP attributes in the `mcp.*` namespace. MCTL uses only
 upstream's names there and never extends the namespace. Until
 `mctlhq/mctl-telegram#658`, three shipped attributes used different spellings.
-That PR renamed them, before any dashboard, alert or query read them:
+It renamed them in the first `mctl-telegram` release after 0.164.0. Releases up
+to and including 0.164.0 emit the old keys, so spans recorded by those releases
+and still retained carry the old names. Query both spellings across that
+boundary. When the rename was made, a search of the mctl-gitops dashboards and
+alert rules and of this catalog found no consumer of the old keys. Consumers
+outside those places were not checked.
 
-| Shipped before #658 | Now | Disposition |
+| Up to 0.164.0 | After 0.164.0 | Disposition |
 |---|---|---|
 | `mcp.method` | `mcp.method.name` | Renamed to the upstream name. |
 | `mcp.protocol_version` | `mcp.protocol.version` | Renamed to the upstream name. |
