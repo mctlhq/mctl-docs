@@ -2,7 +2,7 @@
 
 > This document bundles the entire documentation set of the MCTL AI-Native Kubernetes & GitOps Platform into a single unified file designed for LLMs with large context windows (1M+ tokens).
 
-Generated: 2026-11-21T00:03:41.848Z
+Generated: 2026-12-10T23:41:27.350Z
 Total Files Included: 34
 
 ================================================================================
@@ -4060,9 +4060,8 @@ the same values already written to the audit row.
 | `mctl.tool.name` | string | shipped | The MCTL tool invoked. |
 | `mctl.tool.status` | string | shipped | Outcome of the tool call. Bounded set. |
 | `mctl.user.id` | int | shipped | The upstream principal the call ran under. |
-| `mcp.method` | string | shipped, **non-conforming** | See the divergence table. |
-| `mcp.name` | string | shipped, **non-conforming** | See the divergence table. |
-| `mcp.protocol_version` | string | shipped, **non-conforming** | See the divergence table. |
+| `mcp.method.name` | string | shipped | The MCP method (`Mcp-Method`), for example `tools/call`. Upstream name. |
+| `mcp.protocol.version` | string | shipped | The negotiated MCP protocol version. Upstream name. |
 
 An attribute that was not captured is **omitted rather than written empty**.
 An absent attribute is itself information; an empty one is a value that reads
@@ -4132,22 +4131,21 @@ a policy decision is a point in time inside the span that caused it.
 
 ## OpenTelemetry mapping
 
-Upstream defines MCP attributes in the `mcp.*` namespace. Three shipped MCTL
-attributes occupy that namespace with different spellings, which is worse than
-either conforming or using `mctl.*`: a consumer configured for the upstream
-convention sees nothing, and a consumer configured for MCTL sees names that
-look standard but are not.
+Upstream defines MCP attributes in the `mcp.*` namespace. MCTL uses only
+upstream's names there and never extends the namespace. Until
+`mctlhq/mctl-telegram#658`, three shipped attributes used different spellings.
+That PR renamed them, before any dashboard, alert or query read them:
 
-| Shipped today | Upstream convention | Disposition |
+| Shipped before #658 | Now | Disposition |
 |---|---|---|
-| `mcp.method` | `mcp.method.name` | Rename to the upstream name. |
-| `mcp.protocol_version` | `mcp.protocol.version` | Rename to the upstream name. |
-| `mcp.name` | *(no counterpart)* | **Drop** — `mctl.tool.name` is already shipped by the same helper and already carries this value, so nothing is lost and the dual-emit rule below does not apply. The `mcp.*` namespace is upstream's; MCTL should not extend it. |
+| `mcp.method` | `mcp.method.name` | Renamed to the upstream name. |
+| `mcp.protocol_version` | `mcp.protocol.version` | Renamed to the upstream name. |
+| `mcp.name` | *(not emitted)* | **Dropped**. Upstream has no counterpart, and `mctl.tool.name` from the same helper already carries this value. |
 | *(not emitted)* | `mcp.session.id` | Reserved. Only meaningful on the legacy `2025-06-18` path, which mints a session; the modern `2026-07-28` path mints none. |
 | *(not emitted)* | `mcp.resource.uri` | Reserved. Subject to the privacy rules — a resource URI can carry a document path. |
 
-Renaming shipped attributes is a code change in `mctl-telegram` and is **not**
-part of this catalog. It is tracked as `mctlhq/mctl-telegram#658`.
+The rename is a code change in `mctl-telegram` (`mctlhq/mctl-telegram#658`).
+A test there rejects the old spellings and any other key under `mcp.*`.
 
 Two caveats a reader should have before treating upstream as settled:
 
@@ -4299,11 +4297,8 @@ same reasoning as the release tuple that follows), the three
 version-identity attributes (`mctl.agent.definition_version`,
 `mctl.agent.profile_version`, `mctl.agent.release_revision` — a release tuple
 is bounded and changes only on promotion, so grouping by it is exactly the
-intended use), the MCP method and protocol version under **both** spellings —
-`mcp.method` and `mcp.protocol_version` as shipped today, `mcp.method.name` and
-`mcp.protocol.version` after `mctlhq/mctl-telegram#658` — `mcp.name`, which is
-bounded because it duplicates `mctl.tool.name`, though group by
-`mctl.tool.name` instead since `mctlhq/mctl-telegram#658` removes this one — the three bounded
+intended use), the MCP method and protocol version (`mcp.method.name`,
+`mcp.protocol.version`), the three bounded
 `gen_ai.*` attributes above, and every resource attribute. Each has a small,
 slowly-changing domain.
 
