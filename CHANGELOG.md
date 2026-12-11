@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.75](https://github.com/mctlhq/mctl-docs/compare/0.1.74...0.1.75) (2026-12-11)
+
+
+### Documentation
+
+* **telemetry:** keep reserved mcp.* keys out of the release table ([5f1120b](https://github.com/mctlhq/mctl-docs/commit/5f1120b8cf2d0269b074cbe8e7deb02b5fe811a9))
+* **telemetry:** mark the mcp.* span attributes conforming ([a604d42](https://github.com/mctlhq/mctl-docs/commit/a604d423317aeabdb9100b093615664262274045))
+* **telemetry:** mark the mcp.* span attributes conforming ([c013062](https://github.com/mctlhq/mctl-docs/commit/c01306260cdb58deb7770b31c065db293e51fd9e))
+* **telemetry:** name 0.165.0 as first release with the mcp.* rename ([ce8997c](https://github.com/mctlhq/mctl-docs/commit/ce8997ce2e65e5aa6d6e74494b0418ffdd39f7d7))
+* **telemetry:** name the release boundary of the mcp.* rename ([cba2a0f](https://github.com/mctlhq/mctl-docs/commit/cba2a0f741b5d946843bb3f5cb283dcb3c66c907))
+
 ## [0.1.74](https://github.com/mctlhq/mctl-docs/compare/0.1.73...0.1.74) (2026-12-03)
 
 
