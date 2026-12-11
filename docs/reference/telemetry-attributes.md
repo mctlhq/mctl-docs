@@ -241,8 +241,14 @@ outside those places were not checked.
 | `mcp.method` | `mcp.method.name` | Renamed to the upstream name. |
 | `mcp.protocol_version` | `mcp.protocol.version` | Renamed to the upstream name. |
 | `mcp.name` | *(not emitted)* | **Dropped**. Upstream has no counterpart, and `mctl.tool.name` from the same helper already carries this value. |
-| *(not emitted)* | `mcp.session.id` | Reserved. Only meaningful on the legacy `2025-06-18` path, which mints a session; the modern `2026-07-28` path mints none. |
-| *(not emitted)* | `mcp.resource.uri` | Reserved. Subject to the privacy rules — a resource URI can carry a document path. |
+
+Two further upstream attributes are **reserved** and are not emitted by any
+release, before or after the rename:
+
+- `mcp.session.id`: only meaningful on the legacy `2025-06-18` path, which
+  mints a session. The modern `2026-07-28` path mints none.
+- `mcp.resource.uri`: subject to the privacy rules, because a resource URI can
+  carry a document path.
 
 The rename is a code change in `mctl-telegram` (`mctlhq/mctl-telegram#658`).
 A test there rejects the old spellings and any other key under `mcp.*`.
@@ -398,7 +404,9 @@ version-identity attributes (`mctl.agent.definition_version`,
 `mctl.agent.profile_version`, `mctl.agent.release_revision` — a release tuple
 is bounded and changes only on promotion, so grouping by it is exactly the
 intended use), the MCP method and protocol version (`mcp.method.name`,
-`mcp.protocol.version`), the three bounded
+`mcp.protocol.version`; for spans that span the 0.164.0 boundary, coalesce each
+with its old key, `mcp.method` and `mcp.protocol_version`, before grouping, so
+retained spans fall into the same groups as newer ones), the three bounded
 `gen_ai.*` attributes above, and every resource attribute. Each has a small,
 slowly-changing domain.
 
