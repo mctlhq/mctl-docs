@@ -2,7 +2,7 @@
 
 > This document bundles the entire documentation set of the MCTL AI-Native Kubernetes & GitOps Platform into a single unified file designed for LLMs with large context windows (1M+ tokens).
 
-Generated: 2026-12-11T00:07:58.331Z
+Generated: 2026-12-11T22:09:38.520Z
 Total Files Included: 34
 
 ================================================================================
@@ -4060,8 +4060,8 @@ the same values already written to the audit row.
 | `mctl.tool.name` | string | shipped | The MCTL tool invoked. |
 | `mctl.tool.status` | string | shipped | Outcome of the tool call. Bounded set. |
 | `mctl.user.id` | int | shipped | The upstream principal the call ran under. |
-| `mcp.method.name` | string | shipped after 0.164.0 | The MCP method (`Mcp-Method`), for example `tools/call`. Upstream name. Releases up to 0.164.0 emit `mcp.method`; see the mapping section. |
-| `mcp.protocol.version` | string | shipped after 0.164.0 | The negotiated MCP protocol version. Upstream name. Releases up to 0.164.0 emit `mcp.protocol_version`. |
+| `mcp.method.name` | string | shipped from 0.165.0 | The MCP method (`Mcp-Method`), for example `tools/call`. Upstream name. Releases up to 0.164.0 emit `mcp.method`; see the mapping section. |
+| `mcp.protocol.version` | string | shipped from 0.165.0 | The negotiated MCP protocol version. Upstream name. Releases up to 0.164.0 emit `mcp.protocol_version`. |
 
 An attribute that was not captured is **omitted rather than written empty**.
 An absent attribute is itself information; an empty one is a value that reads
@@ -4134,14 +4134,15 @@ a policy decision is a point in time inside the span that caused it.
 Upstream defines MCP attributes in the `mcp.*` namespace. MCTL uses only
 upstream's names there and never extends the namespace. Until
 `mctlhq/mctl-telegram#658`, three shipped attributes used different spellings.
-It renamed them in the first `mctl-telegram` release after 0.164.0. Releases up
+The fix (`mctlhq/mctl-telegram#1707`) renamed two of them and dropped the third;
+the first `mctl-telegram` release containing it is 0.165.0. Releases up
 to and including 0.164.0 emit the old keys, so spans recorded by those releases
 and still retained carry the old names. Query both spellings across that
 boundary. When the rename was made, a search of the mctl-gitops dashboards and
 alert rules and of this catalog found no consumer of the old keys. Consumers
 outside those places were not checked.
 
-| Up to 0.164.0 | After 0.164.0 | Disposition |
+| Up to 0.164.0 | From 0.165.0 | Disposition |
 |---|---|---|
 | `mcp.method` | `mcp.method.name` | Renamed to the upstream name. |
 | `mcp.protocol_version` | `mcp.protocol.version` | Renamed to the upstream name. |
@@ -4309,7 +4310,7 @@ version-identity attributes (`mctl.agent.definition_version`,
 `mctl.agent.profile_version`, `mctl.agent.release_revision` — a release tuple
 is bounded and changes only on promotion, so grouping by it is exactly the
 intended use), the MCP method and protocol version (`mcp.method.name`,
-`mcp.protocol.version`; for spans that span the 0.164.0 boundary, coalesce each
+`mcp.protocol.version`; for spans that span the 0.164.0/0.165.0 boundary, coalesce each
 with its old key, `mcp.method` and `mcp.protocol_version`, before grouping, so
 retained spans fall into the same groups as newer ones), the three bounded
 `gen_ai.*` attributes above, and every resource attribute. Each has a small,
