@@ -1,6 +1,6 @@
 /* Keep VitePress search, sidebar, mobile outline and keyboard navigation. */
 html.mx-site {
-  --vp-layout-top-height: calc(var(--mx-height) + 1px);
+  --vp-layout-top-height: 0px;
   --vp-nav-height: 52px;
   --site-gutter: 0px;
   --site-content-width: var(--mx-width);
@@ -16,7 +16,7 @@ html.mx-site {
 }
 /* Keep space for the switch until the saved preference is available. */
 .Layout .mx-tools:not(:has([aria-pressed])) { visibility: hidden; }
-.Layout .mx-head { position: fixed; inset: 0 0 auto; z-index: 32; }
+.Layout .mx-head { z-index: 1; }
 .Layout .VPNavBarAppearance, .Layout .VPNavScreenAppearance,
 .Layout .VPNavBarExtra { display: none; }
 .Layout .VPNavBarTitle .title { font: 600 1rem var(--mx-type) !important; letter-spacing: 0; }
@@ -43,16 +43,28 @@ html.mx-site {
 .Layout .VPFeature { background:var(--mx-card);border:1px solid var(--mx-line); }
 .Layout .VPFeature:hover { border-color:var(--mx-accent); }
 .mx-site .vp-doc :is(h1,h2,h3) { font-family:var(--mx-type); letter-spacing:-.025em; }
-@media(min-width:960px) {
-  .Layout:has(.VPDoc.has-sidebar) .mx-foot { width:auto; margin-inline:calc(var(--vp-sidebar-width) + 2rem) 2rem; }
-}
-/* Without native popovers the directory is in the normal flow. Its height
-   depends on wrapping, so let the guides bar follow it in the document. */
-@supports not selector(:popover-open) {
-  html.mx-site { --vp-layout-top-height: 0px; }
-  .Layout .mx-head { position: relative; inset: auto; z-index: calc(var(--vp-z-index-nav) - 1); }
-  @media (min-width: 960px) {
-    .Layout .VPNav { position: sticky; top: 0; }
-    .Layout .VPContent { padding-top: 0; }
+/* The global bar can wrap or include the inline app directory. Let its
+   content set the first row height. Only the guides navigation sticks.
+   VitePress already reserves the sidebar width on VPContent. */
+@media (min-width: 960px) {
+  html.mx-site .Layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto 1fr auto;
   }
+  .Layout .mx-head { grid-row: 1; }
+  .Layout .VPNav { grid-row: 2; position: sticky; top: 0; }
+  .Layout .VPLocalNav { grid-row: 3; }
+  .Layout .VPSidebar, .Layout .VPContent { grid-area: 4 / 1; padding-top: 0; }
+  .Layout .VPSidebar {
+    position: sticky;
+    top: var(--vp-nav-height);
+    bottom: auto;
+    align-self: start;
+    height: calc(100vh - var(--vp-nav-height));
+    height: calc(100dvh - var(--vp-nav-height));
+  }
+  .Layout .VPSidebar .curtain { display: none; }
+  .Layout .mx-foot { grid-row: 5; }
+  .Layout:has(.VPDoc.has-sidebar) .mx-foot { width: auto; margin-inline: calc(var(--vp-sidebar-width) + 2rem) 2rem; }
 }
