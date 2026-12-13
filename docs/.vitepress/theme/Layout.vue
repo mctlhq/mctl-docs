@@ -45,6 +45,14 @@ import MermaidOverlay from './components/MermaidOverlay.vue'
 
 // Use identical markup for SSR and hydration, then reflect the user's saved theme.
 const mounted = ref(false)
+// The native return-focus target disappears when the header switches layout.
+function closeOnLayoutChange() {
+  const menu = document.getElementById('mx-apps');
+  if (!menu?.hidePopover || !menu.matches(':popover-open')) return;
+  menu.hidePopover();
+  const buttons = document.querySelectorAll<HTMLButtonElement>('[popovertarget="mx-apps"]');
+  Array.from(buttons).find(button => button.getClientRects().length)?.focus();
+}
 function dismissDirectory(event: FocusEvent) {
   const menu = document.getElementById('mx-apps')
   const target = event.target
@@ -52,11 +60,17 @@ function dismissDirectory(event: FocusEvent) {
   if (target.getAttribute('popovertarget') === menu.id) return
   if (menu.matches(':popover-open')) menu.hidePopover()
 }
+let directoryLayout: MediaQueryList | undefined
 onMounted(() => {
+  directoryLayout = window.matchMedia('(max-width: 960px)')
+  directoryLayout.addEventListener('change', closeOnLayoutChange)
   mounted.value = true
   document.addEventListener('focusin', dismissDirectory)
 })
-onBeforeUnmount(() => document.removeEventListener('focusin', dismissDirectory))
+onBeforeUnmount(() => {
+  document.removeEventListener('focusin', dismissDirectory)
+  directoryLayout?.removeEventListener('change', closeOnLayoutChange)
+})
 const route = useRoute()
 const { isDark } = useData()
 const mode = computed(() => isDark.value ? 'dark' : 'light')
