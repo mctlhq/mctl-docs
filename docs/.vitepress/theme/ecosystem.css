@@ -22,8 +22,9 @@
   color-scheme: light;
   scrollbar-gutter: stable;
 }
-.mx-site:is(.dark, [data-theme='dark']),
-[data-theme='dark'] .mx-site:not([data-theme='light']) {
+.mx-site[data-theme='dark'],
+.mx-site.dark:not([data-theme]),
+[data-theme='dark'] .mx-site:not([data-theme]) {
   color-scheme: dark;
   --mx-paper: #111316;
   --mx-card: #1a1d21;
@@ -88,7 +89,7 @@
   background: none;
   padding: 0;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   cursor: pointer;
 }
 .mx-head :is(a, button):focus-visible,
@@ -98,6 +99,8 @@
 }
 .mx-head .mx-logo {
   font: 720 1.5rem/1 var(--mx-type);
+  flex: none;
+  white-space: nowrap;
   letter-spacing: 0.015em;
 }
 .mx-logo span {
@@ -180,6 +183,7 @@
 }
 .mx-picker a {
   display: flex;
+  overflow-wrap: anywhere;
   gap: 12px;
   padding: 8px 10px;
   border-radius: 11px;

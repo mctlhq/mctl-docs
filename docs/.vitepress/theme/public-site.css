@@ -14,6 +14,8 @@ html.mx-site {
   --accent-text: var(--mx-accent);
   scroll-padding-top: calc(var(--vp-layout-top-height) + var(--vp-nav-height) + 3.5rem);
 }
+/* Keep space for the switch until the saved preference is available. */
+.Layout .mx-tools:not(:has([aria-pressed])) { visibility: hidden; }
 .Layout .mx-head { position: fixed; inset: 0 0 auto; z-index: 32; }
 .Layout .VPNavBarAppearance, .Layout .VPNavScreenAppearance,
 .Layout .VPNavBarExtra { display: none; }

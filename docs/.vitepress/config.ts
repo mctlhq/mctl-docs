@@ -57,11 +57,14 @@ export default defineConfig({
     ])
   },
 
-  // VitePress resolves its saved preference in the head. Mirror it after
-  // that script, before the first paint and before client hydration.
+  // The header and the VitePress offsets must work in the static HTML.
+  // Mirror VitePress's saved theme before painting, after its own head script.
   transformHtml(html) {
-    return html.replace('</head>', `<script>document.documentElement.classList.add('mx-site');
-document.documentElement.dataset.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';</script></head>`)
+    return html
+      .replace(/<html\b[^>]*>/i, tag => /\sclass="/i.test(tag)
+        ? tag.replace(/\sclass="/i, ' class="mx-site ')
+        : tag.replace(/<html\b/i, '<html class="mx-site"'))
+      .replace('</head>', `<script>document.documentElement.dataset.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';</script></head>`)
   },
 
   head: [
