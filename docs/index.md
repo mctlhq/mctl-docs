@@ -4,7 +4,7 @@ title: MCTL Docs
 titleTemplate: false
 description: Check workspace access, connect an AI assistant, deploy an app and troubleshoot services on MCTL.
 hero:
-  text: Platform documentation
+  name: Platform documentation
   tagline: Start with your workspace, connect your assistant or deploy a service from GitHub.
 features:
   - title: Check your access

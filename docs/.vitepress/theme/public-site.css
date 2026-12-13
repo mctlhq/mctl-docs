@@ -26,7 +26,8 @@ html.mx-site {
 }
 .Layout .VPHome .VPHero .container { align-items: start; }
 .Layout .VPHome .VPHero .main { text-align: left; }
-.Layout .VPHome .VPHero .text {
+.Layout .VPHome .VPHero .name {
+  background: none; -webkit-text-fill-color: currentColor;
   font: 630 clamp(2rem, 5vw, 3.75rem)/1.1 var(--mx-type);
   letter-spacing: -.04em; color: var(--mx-ink); max-width: none;
 }

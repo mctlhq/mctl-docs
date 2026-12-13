@@ -6,16 +6,16 @@
     <a class="mx-logo" href="https://mctl.ai/" aria-label="MCTL home"><span>M</span>CTL</a>
     <nav class="mx-links" aria-label="MCTL">
       <button type="button" popovertarget="mx-apps" class="mx-wide">Apps <svg width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
-      <a class="mx-fallback" href="#mx-apps">Menu</a>
+      <a class="mx-fallback" target="_self" href="#mx-apps">Menu</a>
       <div id="mx-apps" class="mx-picker" popover="auto">
-        <a class="mx-fallback" href="#mx-bar">Close menu</a>
+        <a class="mx-fallback" target="_self" href="#mx-bar">Close menu</a>
         <a href="https://tg.mctl.ai/">Telegram</a>
 <a href="https://alice.mctl.ai/en/">Alice</a>
 <a href="https://gm.mctl.ai/">Job Feed</a>
 <a href="https://academy.mctl.ai/">Academy</a>
-<div class="mx-more"><a href="https://mctl.ai/platform/">Platform</a> <a href="https://mctl.ai/approach/">Approach</a> <a aria-current="page" href="https://docs.mctl.ai/">Docs</a></div>
+<div class="mx-more"><a href="https://mctl.ai/platform/">Platform</a> <a href="https://mctl.ai/approach/">Approach</a> <a :aria-current="route.path === '/' ? 'page' : 'true'" href="https://docs.mctl.ai/">Docs</a></div>
       </div>
-      <a href="https://mctl.ai/platform/">Platform</a> <a href="https://mctl.ai/approach/">Approach</a> <a aria-current="page" href="https://docs.mctl.ai/">Docs</a>
+      <a href="https://mctl.ai/platform/">Platform</a> <a href="https://mctl.ai/approach/">Approach</a> <a :aria-current="route.path === '/' ? 'page' : 'true'" href="https://docs.mctl.ai/">Docs</a>
     </nav>
     <div class="mx-tools">
       <div class="mx-switch" role="group" aria-label="Theme">
