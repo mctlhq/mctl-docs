@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.1.75](https://github.com/mctlhq/mctl-docs/compare/0.1.74...0.1.75) (2026-12-13)
+
+
+### Features
+
+* align Docs with MCTL and make onboarding task based ([83279df](https://github.com/mctlhq/mctl-docs/commit/83279dfb51d06f86e3cedc9095dcac30fae1858b))
+* align Docs with MCTL and make onboarding task based ([29be65b](https://github.com/mctlhq/mctl-docs/commit/29be65b55c8d374d0f9f597db1acf93b65178c92))
+
+
+### Bug Fixes
+
+* align responsive spacing and handle short viewports ([b0d7fec](https://github.com/mctlhq/mctl-docs/commit/b0d7fec5f05dd069efa3c5a4464270ea802c6414))
+* dismiss the app directory when keyboard focus leaves ([b25df79](https://github.com/mctlhq/mctl-docs/commit/b25df79ea032bbfbf666a42360eff2f741800fae))
+* fit enlarged navigation and keep keyboard focus visible ([23fab96](https://github.com/mctlhq/mctl-docs/commit/23fab96f92ef6c10efc88d6893e6c2d76f7ac939))
+* hydrate the saved theme and initialize public styles in development ([fe3b9b8](https://github.com/mctlhq/mctl-docs/commit/fe3b9b8197f73b805cad67f083e8b78567125095))
+* keep the app directory accessible without popovers ([f9c47f8](https://github.com/mctlhq/mctl-docs/commit/f9c47f8b1540b7b6f98ee10f5cdcd2c679ad2e3b))
+* keep the mobile guide menu dismissible and align article outlines ([35e53b4](https://github.com/mctlhq/mctl-docs/commit/35e53b4b46a66f0e351fc6ce520d6b5cf2707a87))
+* preserve mobile focus order and support browsers without popovers ([5a9ca43](https://github.com/mctlhq/mctl-docs/commit/5a9ca43fb447de92331fb0b5f180a4dd19defa1e))
+* preserve native menu anchors, page semantics and invitation links ([a5bba03](https://github.com/mctlhq/mctl-docs/commit/a5bba03953146818afa44c1d149aff19f2077ffa))
+* reserve the navigation offset in static documentation ([96c8b4b](https://github.com/mctlhq/mctl-docs/commit/96c8b4b453961df56c47ff4beab4798f381fcdc9))
+* retain focus for nested mobile links in both browser event orders ([1cbc06d](https://github.com/mctlhq/mctl-docs/commit/1cbc06db4685a8ca0040633cc642952e40f64d92))
+* retain keyboard focus when the closed directory switches layout ([d59ac86](https://github.com/mctlhq/mctl-docs/commit/d59ac86e2d2af7365d5f23403dde701bc2013c17))
+* separate native and fallback navigation controls ([df6ee2e](https://github.com/mctlhq/mctl-docs/commit/df6ee2e878d6c936b5f453c9b73de4b37fce4c32))
+* sync directory positioning and restore focus across layout changes ([cff4059](https://github.com/mctlhq/mctl-docs/commit/cff4059768b38f9e06d4b079b6f794810ff245f5))
+
+
+### Documentation
+
+* **telemetry:** keep reserved mcp.* keys out of the release table ([5f1120b](https://github.com/mctlhq/mctl-docs/commit/5f1120b8cf2d0269b074cbe8e7deb02b5fe811a9))
+* **telemetry:** mark the mcp.* span attributes conforming ([a604d42](https://github.com/mctlhq/mctl-docs/commit/a604d423317aeabdb9100b093615664262274045))
+* **telemetry:** mark the mcp.* span attributes conforming ([c013062](https://github.com/mctlhq/mctl-docs/commit/c01306260cdb58deb7770b31c065db293e51fd9e))
+* **telemetry:** name 0.165.0 as first release with the mcp.* rename ([ce8997c](https://github.com/mctlhq/mctl-docs/commit/ce8997ce2e65e5aa6d6e74494b0418ffdd39f7d7))
+* **telemetry:** name the release boundary of the mcp.* rename ([cba2a0f](https://github.com/mctlhq/mctl-docs/commit/cba2a0f741b5d946843bb3f5cb283dcb3c66c907))
+
 ## [0.1.74](https://github.com/mctlhq/mctl-docs/compare/0.1.73...0.1.74) (2026-12-03)
 
 
