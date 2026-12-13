@@ -45,13 +45,27 @@ import MermaidOverlay from './components/MermaidOverlay.vue'
 
 // Use identical markup for SSR and hydration, then reflect the user's saved theme.
 const mounted = ref(false)
-// The native return-focus target disappears when the header switches layout.
+function focusDirectoryTrigger() {
+  const buttons = document.querySelectorAll<HTMLButtonElement>('[popovertarget="mx-apps"]');
+  Array.from(buttons).find(button => button.getClientRects().length)?.focus();
+}
+
+// A layout change can blur a hidden control before matchMedia fires.
+// A normal Tab or click has a visible source or a destination of its own.
+function restoreHiddenControl(event: FocusEvent) {
+  const target = event.target;
+  if (event.relatedTarget || !(target instanceof HTMLElement) || target.getClientRects().length) return;
+  if (target.matches('.mx-head [popovertarget="mx-apps"], .mx-links > a')) {
+    focusDirectoryTrigger();
+  }
+}
+
 function closeOnLayoutChange() {
   const menu = document.getElementById('mx-apps');
   if (!menu?.hidePopover || !menu.matches(':popover-open')) return;
+  const restore = menu.contains(document.activeElement) || document.activeElement?.matches('[popovertarget="mx-apps"]');
   menu.hidePopover();
-  const buttons = document.querySelectorAll<HTMLButtonElement>('[popovertarget="mx-apps"]');
-  Array.from(buttons).find(button => button.getClientRects().length)?.focus();
+  if (restore) focusDirectoryTrigger();
 }
 function dismissDirectory(event: FocusEvent) {
   const menu = document.getElementById('mx-apps')
@@ -66,9 +80,11 @@ onMounted(() => {
   directoryLayout.addEventListener('change', closeOnLayoutChange)
   mounted.value = true
   document.addEventListener('focusin', dismissDirectory)
+  document.addEventListener('focusout', restoreHiddenControl)
 })
 onBeforeUnmount(() => {
   document.removeEventListener('focusin', dismissDirectory)
+  document.removeEventListener('focusout', restoreHiddenControl)
   directoryLayout?.removeEventListener('change', closeOnLayoutChange)
 })
 const route = useRoute()
