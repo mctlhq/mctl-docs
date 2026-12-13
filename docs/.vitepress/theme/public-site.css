@@ -46,3 +46,13 @@ html.mx-site {
 @media(min-width:960px) {
   .Layout:has(.VPDoc.has-sidebar) .mx-foot { width:auto; margin-inline:calc(var(--vp-sidebar-width) + 2rem) 2rem; }
 }
+/* Without native popovers the directory is in the normal flow. Its height
+   depends on wrapping, so let the guides bar follow it in the document. */
+@supports not selector(:popover-open) {
+  html.mx-site { --vp-layout-top-height: 0px; }
+  .Layout .mx-head { position: relative; inset: auto; z-index: calc(var(--vp-z-index-nav) - 1); }
+  @media (min-width: 960px) {
+    .Layout .VPNav { position: sticky; top: 0; }
+    .Layout .VPContent { padding-top: 0; }
+  }
+}
