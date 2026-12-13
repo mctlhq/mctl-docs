@@ -36,7 +36,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useData, useRoute } from 'vitepress'
 import DefaultTheme from 'vitepress/theme-without-fonts'
 import DocsFooter from './components/DocsFooter.vue'
@@ -45,7 +45,18 @@ import MermaidOverlay from './components/MermaidOverlay.vue'
 
 // Use identical markup for SSR and hydration, then reflect the user's saved theme.
 const mounted = ref(false)
-onMounted(() => { mounted.value = true })
+function dismissDirectory(event: FocusEvent) {
+  const menu = document.getElementById('mx-apps')
+  const target = event.target
+  if (!menu?.hidePopover || !(target instanceof Element) || menu.contains(target)) return
+  if (target.getAttribute('popovertarget') === menu.id) return
+  if (menu.matches(':popover-open')) menu.hidePopover()
+}
+onMounted(() => {
+  mounted.value = true
+  document.addEventListener('focusin', dismissDirectory)
+})
+onBeforeUnmount(() => document.removeEventListener('focusin', dismissDirectory))
 const route = useRoute()
 const { isDark } = useData()
 const mode = computed(() => isDark.value ? 'dark' : 'light')
