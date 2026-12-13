@@ -68,3 +68,28 @@ html.mx-site {
   .Layout .mx-foot { grid-row: 5; }
   .Layout:has(.VPDoc.has-sidebar) .mx-foot { width: auto; margin-inline: calc(var(--vp-sidebar-width) + 2rem) 2rem; }
 }
+
+/* VitePress locks body scroll and puts the mobile screen in the viewport.
+   Keep its close button there too, even with a partly scrolled header. */
+@media (max-width: 767px) {
+  .Layout .VPNav { min-height: var(--vp-nav-height); }
+  .Layout .VPNavBar.screen-open {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 1;
+    --site-header-bg: var(--mx-paper);
+  }
+}
+
+/* Align the outline with the first heading, then follow the guides bar. */
+@media (min-width: 1280px) {
+  .Layout .VPDoc .aside-container {
+    position: sticky;
+    top: calc(var(--vp-nav-height) + 1rem);
+    padding-top: 0;
+    height: auto;
+    max-height: calc(100vh - var(--vp-nav-height) - 1rem);
+    max-height: calc(100dvh - var(--vp-nav-height) - 1rem);
+  }
+  .Layout .VPDoc .aside-curtain { display: none; }
+}
