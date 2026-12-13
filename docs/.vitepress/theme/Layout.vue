@@ -19,8 +19,8 @@
     </nav>
     <div class="mx-tools">
       <div class="mx-switch" role="group" aria-label="Theme">
-        <button type="button" data-mx-theme="light" :aria-pressed="mode === 'light'" @click="setTheme('light')" aria-label="Light theme"><svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
-<button type="button" data-mx-theme="dark" :aria-pressed="mode === 'dark'" @click="setTheme('dark')" aria-label="Dark theme"><svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg></button>
+        <button type="button" data-mx-theme="light" :aria-pressed="mounted ? mode === 'light' : undefined" @click="setTheme('light')" aria-label="Light theme"><svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button>
+<button type="button" data-mx-theme="dark" :aria-pressed="mounted ? mode === 'dark' : undefined" @click="setTheme('dark')" aria-label="Dark theme"><svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg></button>
 </div>
     </div>
         <button type="button" popovertarget="mx-apps" class="mx-menu" aria-label="MCTL menu"><svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18M3 12h18M3 17h18"/></svg></button>
@@ -36,13 +36,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useData, useRoute } from 'vitepress'
 import DefaultTheme from 'vitepress/theme-without-fonts'
 import DocsFooter from './components/DocsFooter.vue'
 import MermaidLinkConfirm from './components/MermaidLinkConfirm.vue'
 import MermaidOverlay from './components/MermaidOverlay.vue'
 
+// Use identical markup for SSR and hydration, then reflect the user's saved theme.
+const mounted = ref(false)
+onMounted(() => { mounted.value = true })
 const route = useRoute()
 const { isDark } = useData()
 const mode = computed(() => isDark.value ? 'dark' : 'light')
@@ -50,6 +53,7 @@ function setTheme(value: string) {
   isDark.value = value === 'dark'
 }
 if (typeof document !== 'undefined') {
+  document.documentElement.classList.add('mx-site')
   watch(mode, value => { document.documentElement.dataset.theme = value }, { immediate: true })
   watch(() => route.path, () => document.querySelector<HTMLElement>('#mx-apps')?.hidePopover?.())
 }
