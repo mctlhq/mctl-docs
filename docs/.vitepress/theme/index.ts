@@ -1,7 +1,10 @@
 import DefaultTheme from 'vitepress/theme-without-fonts'
-import { onContentUpdated } from 'vitepress'
+import { useData, onContentUpdated } from 'vitepress'
+import { watch } from 'vue'
 import './vitepress-bridge.css'
 import './custom.css'
+import './ecosystem.css'
+import './public-site.css'
 import Layout from './Layout.vue'
 import McpSetup from './components/McpSetup.vue'
 import { renderMermaidSvg } from './mermaid'
@@ -16,6 +19,7 @@ async function renderMermaidDiagrams() {
   )
 
   if (!nodes.length) return
+  const theme = document.documentElement.dataset.theme
   let index = 0
 
   for (const node of nodes) {
@@ -25,6 +29,7 @@ async function renderMermaidDiagrams() {
     const source = decodeURIComponent(encoded)
     try {
       const { svg } = await renderMermaidSvg(source, `inline-${index++}`)
+      if (theme !== document.documentElement.dataset.theme) return
       node.innerHTML = svg
     } catch (error) {
       const fallback = document.createElement('pre')
@@ -57,6 +62,14 @@ async function renderMermaidDiagrams() {
 export default {
   extends: DefaultTheme,
   Layout,
+  setup() {
+    if (typeof document === 'undefined') return
+    const { isDark } = useData()
+    watch(isDark, () => {
+      document.querySelectorAll<HTMLElement>('.mermaid-diagram').forEach(node => delete node.dataset.rendered)
+      void renderMermaidDiagrams()
+    }, { flush: 'post' })
+  },
   enhanceApp({ app }) {
     app.component('McpSetup', McpSetup)
     onContentUpdated(() => {

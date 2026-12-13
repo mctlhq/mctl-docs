@@ -23,7 +23,7 @@ This calls the `mctl_create_tenant` tool, which submits a workflow that:
 
 ### Via Self-Service Form
 
-Visit [mctl.ai](https://mctl.ai/#request-access) and submit a workspace request after GitHub sign-in. Confirm provisioning and MCTL sign-in with your operator before using it; the request session does not itself grant platform UI access.
+[Request an invitation](https://mctl.ai/platform/) without signing in. Confirm provisioning and MCTL sign-in with your operator before using the workspace.
 
 ## List Tenants
 

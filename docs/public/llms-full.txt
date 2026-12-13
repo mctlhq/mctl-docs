@@ -2,7 +2,7 @@
 
 > This document bundles the entire documentation set of the MCTL AI-Native Kubernetes & GitOps Platform into a single unified file designed for LLMs with large context windows (1M+ tokens).
 
-Generated: 2026-12-11T22:09:38.520Z
+Generated: 2026-12-13T14:11:47.561Z
 Total Files Included: 34
 
 ================================================================================
@@ -12,39 +12,37 @@ FILE: /index.md
 ================================================================================
 ---
 layout: home
-title: MCTL Docs — AI Agent & Infrastructure Platform Documentation
+title: MCTL Docs
 titleTemplate: false
-description: Official documentation for MCTL — AI agent workflows, Telegram & DevOps MCP servers, GitOps Kubernetes deployments, and developer platform guides.
+description: Check workspace access, connect an AI assistant, deploy an app and troubleshoot services on MCTL.
 hero:
-  name: <span class="hero-brand"><span class="hero-brand__m">M</span><span class="hero-brand__ctl">CTL</span></span>
-  text: Platform Documentation
-  tagline: Connect your tools, deploy your first service, and operate your MCTL workspace.
-  image:
-    src: /logo.svg
-    alt: MCTL
-  actions:
-    - theme: brand
-      text: Get Started
-      link: /getting-started/
-    - theme: alt
-      text: Connect MCP
-      link: /mcp/connecting
-    - theme: alt
-      text: GitHub
-      link: https://github.com/mctlhq
+  text: Platform documentation
+  tagline: Start with your workspace, connect your assistant or deploy a service from GitHub.
 features:
-  - title: MCP Server
-    details: Connect Claude, Cursor, or VS Code to your infrastructure via Model Context Protocol. Available tools follow your platform permissions.
-  - title: GitOps-First
-    details: Service configuration flows through Git. ArgoCD reconciles the declared state while workflows handle builds and provisioning.
-  - title: Tenant Isolation
-    details: Multi-tenant by design. Each team gets isolated namespaces, RBAC policies, network policies, and resource quotas out of the box.
-  - title: Developer Portal
-    details: Backstage-powered service catalog. Browse your services, domains, databases, and workflows in one place at app.mctl.ai.
-  - title: Self-Healing Agent
-    details: Incident investigation and remediation. The mctl-agent processes alerts and can propose fixes for review.
-  - title: Full Platform Control
-    details: Manage services, domains, databases, previews and rollbacks through the supported MCP, API and portal workflows.
+  - title: Check your access
+    details: Confirm your invitation, sign in to the portal and check your workspace permissions.
+    link: /guides/first-user-checklist
+    linkText: First-user checklist
+  - title: Connect an assistant
+    details: Add the platform MCP server to your client and verify which tools you can use.
+    link: /mcp/connecting
+    linkText: Set up MCP
+  - title: Deploy your first app
+    details: Connect a repository, launch the build and check the live service.
+    link: /guides/deploy-first-app
+    linkText: Deployment guide
+  - title: Review a preview
+    details: Test a change in a temporary environment before you release it.
+    link: /guides/previews
+    linkText: Preview guide
+  - title: Manage a service
+    details: Inspect a deployment, change its configuration or roll back a release.
+    link: /guides/services
+    linkText: Service guide
+  - title: Fix a problem
+    details: Diagnose sign-in, build and rollout failures.
+    link: /reference/troubleshooting
+    linkText: Troubleshooting
 ---
 
 
@@ -623,11 +621,10 @@ steps; submitting a request does not mean a workspace is ready.
 
 ## Step 1: Request a workspace and confirm access
 
-Visit [mctl.ai](https://mctl.ai/#request-access), sign in with GitHub for the
-request form, and submit your team details. Wait for provisioning and confirm
-platform sign-in with your operator. The website's GitHub session does not by
-itself establish an account at [auth.mctl.ai](https://auth.mctl.ai) or grant
-access to the portal, ArgoCD, Argo Workflows, Vault or kubectl.
+[Request an invitation](https://mctl.ai/platform/) with your contact details
+and a description of your project. You can submit the form without signing in.
+Once invited, confirm that your operator has enabled your account and provisioned
+your workspace. [Open the portal](https://app.mctl.ai/) if you have portal access.
 
 A tenant provides a namespace, resource quotas, network policies and a Vault
 scope for workloads. Human access to individual platform tools is granted
@@ -798,28 +795,18 @@ description: Step-by-step tutorial to deploy a containerized application to Kube
 
 # Deploy your first app
 
-This guide walks you through taking a GitHub-hosted application from source code to a
-running, publicly accessible service on MCTL. It covers both the portal-based path and
-the MCP-based path for each step.
-
-By the end you will have a live service URL in the form
-`https://<team>-<service>.mctl.ai` with a passing health check.
-
-::: info Managing MCTL through MCP
-MCTL can also be managed through MCP-compatible AI tools such as Claude, Cursor, and VS Code.
-You can use MCP to inspect tenants, deploy services, check workflow status, and operate the
-platform conversationally. Each step in this guide includes both a portal path and an MCP path.
-
-To use the MCP path, connect your AI client first: [Connecting to MCTL MCP](/mcp/connecting).
-:::
+Deploy a GitHub repository and check that the service responds at
+`https://<team>-<service>.mctl.ai`. You can use the portal for parts of
+the workflow. Steps 4 and 5 use MCP to grant repository access and sync the
+repository. [Connect your MCP client](/mcp/connecting) before starting.
 
 ## Before you begin
 
 - A GitHub account with push access to your application repository.
 - A provisioned MCTL tenant with working platform sign-in and developer access. If you do not have one yet, request one at
-  [mctl.ai](https://mctl.ai) or follow the instructions in the
+  [mctl.ai](https://mctl.ai/platform/) or follow the instructions in the
   [Quick Start](/getting-started/) guide.
-- An AI client connected to MCTL via MCP if you intend to use the MCP path.
+- An AI client connected to MCTL via MCP for the repository steps.
   See [Connecting](/mcp/connecting) for setup instructions.
 
 ---
@@ -1199,18 +1186,18 @@ description: Step-by-step onboarding checklist for new teams and developers sett
 
 # First-user checklist
 
-- [ ] Confirm that provisioning has completed and that your operator has enabled
+1. Confirm that provisioning has completed and that your operator has enabled
   your MCTL account. A website request or welcome email alone is not proof of readiness.
-- [ ] Sign in at [app.mctl.ai](https://app.mctl.ai) if portal access is granted.
+1. Sign in at [app.mctl.ai](https://app.mctl.ai) if portal access is granted.
   Resolve login or missing-workspace problems with the operator before proceeding.
-- [ ] [Connect an MCP client](/mcp/connecting), run `mctl_whoami`, and inspect your
+1. [Connect an MCP client](/mcp/connecting), run `mctl_whoami`, and inspect your
   workspace with `mctl_get_tenant`. Deployment needs developer access; see [roles](/security/authorization).
-- [ ] Prepare a GitHub repository, Dockerfile, health endpoints and release tag.
+1. Prepare a GitHub repository, Dockerfile, health endpoints and release tag.
   Grant repository access and sync it using the [first-app guide](/guides/deploy-first-app).
   Auto-deployment on push requires the optional [CI job](/guides/scaffolding).
-- [ ] Onboard the service, keep the returned workflow name and check its status.
+1. Onboard the service, keep the returned workflow name and check its status.
   Then confirm service Synced/Healthy, inspect logs and test the application URL.
-- [ ] Configure preview secrets separately before using [previews](/guides/previews).
+1. Configure preview secrets separately before using [previews](/guides/previews).
 
 ## Optional operator interfaces
 
@@ -2198,7 +2185,7 @@ This calls the `mctl_create_tenant` tool, which submits a workflow that:
 
 ### Via Self-Service Form
 
-Visit [mctl.ai](https://mctl.ai/#request-access) and submit a workspace request after GitHub sign-in. Confirm provisioning and MCTL sign-in with your operator before using it; the request session does not itself grant platform UI access.
+[Request an invitation](https://mctl.ai/platform/) without signing in. Confirm provisioning and MCTL sign-in with your operator before using the workspace.
 
 ## List Tenants
 

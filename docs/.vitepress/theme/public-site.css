@@ -1,0 +1,45 @@
+/* Keep VitePress search, sidebar, mobile outline and keyboard navigation. */
+html.mx-site {
+  --vp-layout-top-height: calc(var(--mx-height) + 1px);
+  --vp-nav-height: 52px;
+  --site-gutter: 0px;
+  --site-content-width: var(--mx-width);
+  --vp-font-family-base: var(--mx-type);
+  --font-display: var(--mx-type);
+  --surface-bg: var(--mx-paper);
+  --surface-fg: var(--mx-ink);
+  --surface-fg-muted: var(--mx-muted);
+  --surface-line: var(--mx-line);
+  --surface-card: var(--mx-card);
+  --accent-text: var(--mx-accent);
+  scroll-padding-top: calc(var(--vp-layout-top-height) + var(--vp-nav-height) + 3.5rem);
+}
+.Layout .mx-head { position: fixed; inset: 0 0 auto; z-index: 32; }
+.Layout .VPNavBarAppearance, .Layout .VPNavScreenAppearance,
+.Layout .VPNavBarExtra { display: none; }
+.Layout .VPNavBarTitle .title { font: 600 1rem var(--mx-type) !important; letter-spacing: 0; }
+.Layout .VPNavBar .VPNavBarMenu .VPNavBarMenuLink,
+.Layout .VPNavBar .VPNavBarMenu .VPNavBarMenuGroup .button { font-family: var(--mx-type); }
+.Layout .VPHome { background: none; padding-bottom: 3rem; }
+.Layout .VPHome .VPHero, .Layout .VPHome .VPFeatures {
+  width: 100%; padding-inline: 0; margin-inline: auto;
+}
+.Layout .VPHome .VPHero .container { align-items: start; }
+.Layout .VPHome .VPHero .main { text-align: left; }
+.Layout .VPHome .VPHero .text {
+  font: 630 clamp(2rem, 5vw, 3.75rem)/1.1 var(--mx-type);
+  letter-spacing: -.04em; color: var(--mx-ink); max-width: none;
+}
+.Layout .VPHome .VPHero .tagline {
+  font: 440 1.125rem/1.6 var(--mx-type); color: var(--mx-muted);
+  max-width: 55ch; margin-inline: 0;
+}
+.Layout .VPFeature .box { align-items: start; text-align: left; }
+.Layout .VPFeature .title { font: 630 1.2rem/1.3 var(--mx-type); }
+.Layout .VPFeature .details { font: 440 1rem/1.55 var(--mx-type); color:var(--mx-muted); }
+.Layout .VPFeature { background:var(--mx-card);border:1px solid var(--mx-line); }
+.Layout .VPFeature:hover { border-color:var(--mx-accent); }
+.mx-site .vp-doc :is(h1,h2,h3) { font-family:var(--mx-type); letter-spacing:-.025em; }
+@media(min-width:960px) {
+  .Layout:has(.VPDoc.has-sidebar) .mx-foot { width:auto; margin-inline:calc(var(--vp-sidebar-width) + 2rem) 2rem; }
+}
