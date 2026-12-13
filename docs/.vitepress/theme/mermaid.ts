@@ -1,6 +1,6 @@
 import mermaid from 'mermaid'
 
-let mermaidInitialized = false
+let renderedTheme: string | undefined
 let renderSequence = 0
 
 function mermaidThemeVariables() {
@@ -28,7 +28,8 @@ function mermaidThemeVariables() {
 }
 
 export function ensureMermaidInitialized() {
-  if (mermaidInitialized) return
+  const theme = document.documentElement.dataset.theme || 'dark'
+  if (renderedTheme === theme) return
 
   mermaid.initialize({
     startOnLoad: false,
@@ -51,7 +52,7 @@ export function ensureMermaidInitialized() {
     },
   })
 
-  mermaidInitialized = true
+  renderedTheme = theme
 }
 
 export async function renderMermaidSvg(source: string, scope = 'diagram') {

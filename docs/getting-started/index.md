@@ -17,11 +17,10 @@ steps; submitting a request does not mean a workspace is ready.
 
 ## Step 1: Request a workspace and confirm access
 
-Visit [mctl.ai](https://mctl.ai/#request-access), sign in with GitHub for the
-request form, and submit your team details. Wait for provisioning and confirm
-platform sign-in with your operator. The website's GitHub session does not by
-itself establish an account at [auth.mctl.ai](https://auth.mctl.ai) or grant
-access to the portal, ArgoCD, Argo Workflows, Vault or kubectl.
+[Request an invitation](https://mctl.ai/platform/) with your contact details
+and a description of your project. You can submit the form without signing in.
+Once invited, confirm that your operator has enabled your account and provisioned
+your workspace. [Open the portal](https://app.mctl.ai/) if you have portal access.
 
 A tenant provides a namespace, resource quotas, network policies and a Vault
 scope for workloads. Human access to individual platform tools is granted

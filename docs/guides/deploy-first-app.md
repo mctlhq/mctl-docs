@@ -5,28 +5,18 @@ description: Step-by-step tutorial to deploy a containerized application to Kube
 
 # Deploy your first app
 
-This guide walks you through taking a GitHub-hosted application from source code to a
-running, publicly accessible service on MCTL. It covers both the portal-based path and
-the MCP-based path for each step.
-
-By the end you will have a live service URL in the form
-`https://<team>-<service>.mctl.ai` with a passing health check.
-
-::: info Managing MCTL through MCP
-MCTL can also be managed through MCP-compatible AI tools such as Claude, Cursor, and VS Code.
-You can use MCP to inspect tenants, deploy services, check workflow status, and operate the
-platform conversationally. Each step in this guide includes both a portal path and an MCP path.
-
-To use the MCP path, connect your AI client first: [Connecting to MCTL MCP](/mcp/connecting).
-:::
+Deploy a GitHub repository and check that the service responds at
+`https://<team>-<service>.mctl.ai`. You can use the portal for parts of
+the workflow. Steps 4 and 5 use MCP to grant repository access and sync the
+repository. [Connect your MCP client](/mcp/connecting) before starting.
 
 ## Before you begin
 
 - A GitHub account with push access to your application repository.
 - A provisioned MCTL tenant with working platform sign-in and developer access. If you do not have one yet, request one at
-  [mctl.ai](https://mctl.ai) or follow the instructions in the
+  [mctl.ai](https://mctl.ai/platform/) or follow the instructions in the
   [Quick Start](/getting-started/) guide.
-- An AI client connected to MCTL via MCP if you intend to use the MCP path.
+- An AI client connected to MCTL via MCP for the repository steps.
   See [Connecting](/mcp/connecting) for setup instructions.
 
 ---

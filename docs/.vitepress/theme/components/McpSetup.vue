@@ -100,7 +100,7 @@ const tabs = [
         </div>
         <p class="auth-hint" style="margin-top:1rem">
           Access requires membership in a team workspace.<br>
-          Not added yet? <a href="https://mctl.ai/#request-access">Request access</a> from your platform admin.
+          Need a workspace? <a href="https://mctl.ai/platform/">Request an invitation</a>.
         </p>
       </div>
 

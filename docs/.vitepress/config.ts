@@ -8,7 +8,7 @@ export default defineConfig({
   description: 'Official documentation for the MCTL platform — AI agent workflows, MCP servers, and GitOps Kubernetes management',
   cleanUrls: true,
   lastUpdated: true,
-  appearance: 'force-dark',
+  appearance: true,
   sitemap: {
     hostname: 'https://docs.mctl.ai',
   },
@@ -57,6 +57,16 @@ export default defineConfig({
     ])
   },
 
+  // The header and the VitePress offsets must work in the static HTML.
+  // Mirror VitePress's saved theme before painting, after its own head script.
+  transformHtml(html) {
+    return html
+      .replace(/<html\b[^>]*>/i, tag => /\sclass="/i.test(tag)
+        ? tag.replace(/\sclass="/i, ' class="mx-site ')
+        : tag.replace(/<html\b/i, '<html class="mx-site"'))
+      .replace('</head>', `<script>document.documentElement.dataset.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';</script></head>`)
+  },
+
   head: [
     ['link', { rel: 'icon', href: 'https://ui.mctl.ai/brand/favicon-docs.svg?v=2', type: 'image/svg+xml' }],
     ['link', { rel: 'icon', href: '/favicon.ico?v=2', sizes: 'any' }],
@@ -85,7 +95,7 @@ export default defineConfig({
   ],
 
   themeConfig: {
-    siteTitle: '',
+    siteTitle: 'Guides',
 
     search: {
       provider: 'local',
@@ -93,7 +103,7 @@ export default defineConfig({
 
     nav: [
       { text: 'Getting Started', link: '/getting-started/' },
-      { text: 'Guides', link: '/guides/tenants' },
+      { text: 'First app', link: '/guides/deploy-first-app' },
       { text: 'MCP', link: '/mcp/overview' },
       { text: 'API', link: '/api/' },
       {

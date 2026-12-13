@@ -1,36 +1,34 @@
 ---
 layout: home
-title: MCTL Docs — AI Agent & Infrastructure Platform Documentation
+title: MCTL Docs
 titleTemplate: false
-description: Official documentation for MCTL — AI agent workflows, Telegram & DevOps MCP servers, GitOps Kubernetes deployments, and developer platform guides.
+description: Check workspace access, connect an AI assistant, deploy an app and troubleshoot services on MCTL.
 hero:
-  name: <span class="hero-brand"><span class="hero-brand__m">M</span><span class="hero-brand__ctl">CTL</span></span>
-  text: Platform Documentation
-  tagline: Connect your tools, deploy your first service, and operate your MCTL workspace.
-  image:
-    src: /logo.svg
-    alt: MCTL
-  actions:
-    - theme: brand
-      text: Get Started
-      link: /getting-started/
-    - theme: alt
-      text: Connect MCP
-      link: /mcp/connecting
-    - theme: alt
-      text: GitHub
-      link: https://github.com/mctlhq
+  name: Platform documentation
+  tagline: Start with your workspace, connect your assistant or deploy a service from GitHub.
 features:
-  - title: MCP Server
-    details: Connect Claude, Cursor, or VS Code to your infrastructure via Model Context Protocol. Available tools follow your platform permissions.
-  - title: GitOps-First
-    details: Service configuration flows through Git. ArgoCD reconciles the declared state while workflows handle builds and provisioning.
-  - title: Tenant Isolation
-    details: Multi-tenant by design. Each team gets isolated namespaces, RBAC policies, network policies, and resource quotas out of the box.
-  - title: Developer Portal
-    details: Backstage-powered service catalog. Browse your services, domains, databases, and workflows in one place at app.mctl.ai.
-  - title: Self-Healing Agent
-    details: Incident investigation and remediation. The mctl-agent processes alerts and can propose fixes for review.
-  - title: Full Platform Control
-    details: Manage services, domains, databases, previews and rollbacks through the supported MCP, API and portal workflows.
+  - title: Check your access
+    details: Confirm your invitation, sign in to the portal and check your workspace permissions.
+    link: /guides/first-user-checklist
+    linkText: First-user checklist
+  - title: Connect an assistant
+    details: Add the platform MCP server to your client and verify which tools you can use.
+    link: /mcp/connecting
+    linkText: Set up MCP
+  - title: Deploy your first app
+    details: Connect a repository, launch the build and check the live service.
+    link: /guides/deploy-first-app
+    linkText: Deployment guide
+  - title: Review a preview
+    details: Test a change in a temporary environment before you release it.
+    link: /guides/previews
+    linkText: Preview guide
+  - title: Manage a service
+    details: Inspect a deployment, change its configuration or roll back a release.
+    link: /guides/services
+    linkText: Service guide
+  - title: Fix a problem
+    details: Diagnose sign-in, build and rollout failures.
+    link: /reference/troubleshooting
+    linkText: Troubleshooting
 ---
