@@ -2,7 +2,7 @@
 
 > This document bundles the entire documentation set of the MCTL AI-Native Kubernetes & GitOps Platform into a single unified file designed for LLMs with large context windows (1M+ tokens).
 
-Generated: 2026-12-13T14:11:47.561Z
+Generated: 2026-12-13T14:14:45.539Z
 Total Files Included: 34
 
 ================================================================================
