@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.77](https://github.com/mctlhq/mctl-docs/compare/0.1.76...0.1.77) (2026-12-14)
+
+
+### Features
+
+* pin the docs stylesheets to ui.mctl.ai 0.23.0 ([bb79c52](https://github.com/mctlhq/mctl-docs/commit/bb79c52f0fe3a6bd2910c886ef6ad618115a5040))
+* pin the docs stylesheets to ui.mctl.ai 0.23.0 ([d087639](https://github.com/mctlhq/mctl-docs/commit/d0876399ca40a61236862f09b4ff5386426f0e4c))
+
 ## [0.1.76](https://github.com/mctlhq/mctl-docs/compare/0.1.75...0.1.76) (2026-12-14)
 
 
