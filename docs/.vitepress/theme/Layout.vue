@@ -64,7 +64,7 @@
             </div>
             <a href="https://mctl.ai/approach/">Approach</a>
             <a href="https://mctl.ai/platform/">Platform</a>
-            <a href="https://docs.mctl.ai/" aria-current="page">Docs</a>
+            <a href="https://docs.mctl.ai/" :aria-current="route.path === '/' ? 'page' : undefined">Docs</a>
           </nav>
           <div class="mx-tools">
             <span id="mx-search-slot" class="mx-slot mx-slot-search"></span>
@@ -72,6 +72,28 @@
           </div>
         </div>
       </header>
+      <noscript>
+        <style>
+          .mx-head .mx-menu { display: none !important; }
+          .mx-head .mx-links {
+            display: block !important;
+            position: static !important;
+            width: 100%;
+            padding: 0.5rem 4% 1.15rem;
+            border-bottom: 1px solid var(--mx-line);
+          }
+          .mx-head .mx-picker[hidden] {
+            display: block !important;
+            position: static !important;
+            width: 100%;
+            margin: 0 0 0.35rem;
+            padding: 0;
+            border: 0;
+            box-shadow: none;
+            background: transparent;
+          }
+        </style>
+      </noscript>
     </template>
     <template #layout-bottom>
       <DocsFooter />
@@ -126,14 +148,14 @@ function onPointerDown(event: Event) {
   const target = event.target
   if (!(target instanceof Node)) return
   if (appsOpen.value && !appMenu.value?.contains(target)) appsOpen.value = false
-  if (menuOpen.value && target !== burger.value && !nav.value?.contains(target)) closeMenus()
+  if (menuOpen.value && !burger.value?.contains(target) && !nav.value?.contains(target)) closeMenus()
 }
 
 function onFocusIn(event: FocusEvent) {
   const target = event.target
   if (!(target instanceof Node)) return
   if (appsOpen.value && !appMenu.value?.contains(target)) appsOpen.value = false
-  if (menuOpen.value && target !== burger.value && !nav.value?.contains(target)) closeMenus()
+  if (menuOpen.value && !burger.value?.contains(target) && !nav.value?.contains(target)) closeMenus()
 }
 
 function onKeyDown(event: KeyboardEvent) {
@@ -157,7 +179,7 @@ function focusIfHidden() {
 let wideQuery: MediaQueryList | undefined
 function onWideChange() {
   closeMenus()
-  focusIfHidden()
+  nextTick(() => focusIfHidden())
 }
 
 let dockFrame = 0

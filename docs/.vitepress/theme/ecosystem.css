@@ -363,6 +363,6 @@
 
 @media (max-height: 24em) {
   .mx-picker {
-    max-height: calc(100dvh - 8px);
+    max-height: min(24rem, calc(100dvh - var(--mx-height) - 1rem));
   }
 }
