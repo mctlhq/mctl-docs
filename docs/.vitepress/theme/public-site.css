@@ -164,7 +164,7 @@ html.mx-site {
 /* The open site menu drops out of the bar. Raise the header above the
    local-nav strip only while that menu is open, so the strip can stay
    above the guide control the rest of the time. */
-.Layout .mx-head:has(.mx-links[data-open]) {
+.Layout .mx-head:has(.mx-links[data-open], .mx-directory .mx-picker:not([hidden])) {
   z-index: 90;
 }
 

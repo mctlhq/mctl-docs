@@ -184,7 +184,7 @@
   width: 14rem;
   margin: 0;
   padding: 6px;
-  max-height: min(24rem, calc(100dvh - var(--mx-height) - 1rem));
+  max-height: min(24rem, max(0px, calc(100dvh - var(--mx-height) - 1rem)));
   overscroll-behavior: contain;
   overflow: auto;
   border-radius: 16px;
@@ -363,6 +363,6 @@
 
 @media (max-height: 24em) {
   .mx-picker {
-    max-height: min(24rem, calc(100dvh - var(--mx-height) - 1rem));
+    max-height: min(24rem, max(0px, calc(100dvh - var(--mx-height) - 1rem)));
   }
 }
