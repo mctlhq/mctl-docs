@@ -10,6 +10,9 @@ permissions:
 
 jobs:
   release-please:
+    # A private repository on GitHub Free cannot read the org App key, so releases
+    # are cut by hand: push the tag, then dispatch release-deploy in mctl-gitops.
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
