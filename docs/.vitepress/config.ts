@@ -8,7 +8,9 @@ export default defineConfig({
   description: 'Official documentation for the MCTL platform — AI agent workflows, MCP servers, and GitOps Kubernetes management',
   cleanUrls: true,
   lastUpdated: true,
-  appearance: true,
+  // Follow the OS theme only. force-auto does not read vitepress-theme-appearance.
+  appearance: 'force-auto',
+  scrollOffset: { selector: '.mx-head', padding: 24 },
   sitemap: {
     hostname: 'https://docs.mctl.ai',
   },
@@ -57,14 +59,14 @@ export default defineConfig({
     ])
   },
 
-  // The header and the VitePress offsets must work in the static HTML.
-  // Mirror VitePress's saved theme before painting, after its own head script.
+  // The header offset must work in the static HTML. Theme comes from the OS
+  // before paint and does not read a saved choice.
   transformHtml(html) {
     return html
       .replace(/<html\b[^>]*>/i, tag => /\sclass="/i.test(tag)
         ? tag.replace(/\sclass="/i, ' class="mx-site ')
         : tag.replace(/<html\b/i, '<html class="mx-site"'))
-      .replace('</head>', `<script>document.documentElement.dataset.theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';</script></head>`)
+      .replace('</head>', `<script>(function(){var dark=window.matchMedia('(prefers-color-scheme: dark)').matches;var root=document.documentElement;root.classList.toggle('dark',dark);root.dataset.theme=dark?'dark':'light';var meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.setAttribute('content',dark?'#111316':'#faf9f6');})()</script></head>`)
   },
 
   head: [
@@ -82,7 +84,7 @@ export default defineConfig({
     ['link', { rel: 'stylesheet', href: 'https://ui.mctl.ai/0.20.2/mctl.css' }],
     ['link', { rel: 'stylesheet', href: 'https://ui.mctl.ai/0.20.2/prose.css' }],
     ['link', { rel: 'stylesheet', href: 'https://ui.mctl.ai/0.20.2/site.css' }],
-    ['meta', { name: 'theme-color', content: '#0a0b0d' }],
+    ['meta', { name: 'theme-color', content: '#faf9f6' }],
     ['meta', { property: 'og:image', content: 'https://docs.mctl.ai/og-image.png?v=2' }],
     ['meta', { property: 'og:image:width', content: '1200' }],
     ['meta', { property: 'og:image:height', content: '630' }],
@@ -95,28 +97,15 @@ export default defineConfig({
   ],
 
   themeConfig: {
-    siteTitle: 'Guides',
+    // Guide links stay in the sidebar. The site header is the only top bar.
+    siteTitle: false,
+    sidebarMenuLabel: 'Guides',
 
     search: {
       provider: 'local',
     },
 
-    nav: [
-      { text: 'Getting Started', link: '/getting-started/' },
-      { text: 'First app', link: '/guides/deploy-first-app' },
-      { text: 'MCP', link: '/mcp/overview' },
-      { text: 'API', link: '/api/' },
-      {
-        text: 'Links',
-        items: [
-          { text: 'mctl.ai', link: 'https://mctl.ai' },
-          { text: 'Academy', link: 'https://academy.mctl.ai' },
-          { text: 'Telegram MCP', link: 'https://tg.mctl.ai' },
-          { text: 'Portal', link: 'https://app.mctl.ai' },
-          { text: 'GitHub', link: 'https://github.com/mctlhq' },
-        ],
-      },
-    ],
+    nav: [],
 
     sidebar: [
       {

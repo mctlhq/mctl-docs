@@ -1,7 +1,8 @@
-/* Keep VitePress search, sidebar, mobile outline and keyboard navigation. */
+/* One site header. VitePress search and the guide sidebar stay mounted
+   and are placed into that header. The section strip is not a second bar. */
 html.mx-site {
   --vp-layout-top-height: 0px;
-  --vp-nav-height: 52px;
+  --vp-nav-height: 0px;
   --site-gutter: 0px;
   --site-content-width: var(--mx-width);
   --vp-font-family-base: var(--mx-type);
@@ -11,85 +12,370 @@ html.mx-site {
   --surface-fg-muted: var(--mx-muted);
   --surface-line: var(--mx-line);
   --surface-card: var(--mx-card);
+  --accent: var(--mx-accent);
   --accent-text: var(--mx-accent);
-  scroll-padding-top: calc(var(--vp-layout-top-height) + var(--vp-nav-height) + 3.5rem);
+  --vp-c-bg: var(--mx-paper);
+  --vp-c-bg-alt: var(--mx-soft);
+  --vp-c-bg-elv: var(--mx-card);
+  --vp-c-bg-soft: var(--mx-card);
+  --vp-c-text-1: var(--mx-ink);
+  --vp-c-text-2: var(--mx-muted);
+  --vp-c-divider: var(--mx-line);
+  --vp-c-border: var(--mx-line);
+  --vp-c-gutter: var(--mx-line);
+  --vp-c-brand-1: var(--mx-accent);
+  --vp-sidebar-bg-color: var(--mx-paper);
+  --vp-local-nav-bg-color: var(--mx-paper);
+  --vp-code-block-bg: var(--mx-card);
+  scroll-padding-top: calc(var(--mx-height) + 1.5rem);
 }
-/* Keep space for the switch until the saved preference is available. */
-.Layout .mx-tools:not(:has([aria-pressed])) { visibility: hidden; }
-.Layout .mx-head { z-index: 1; }
-.Layout .VPNavBarAppearance, .Layout .VPNavScreenAppearance,
-.Layout .VPNavBarExtra { display: none; }
-.Layout .VPNavBarTitle .title { font: 600 1rem var(--mx-type) !important; letter-spacing: 0; }
-.Layout .VPNavBar .VPNavBarMenu .VPNavBarMenuLink,
-.Layout .VPNavBar .VPNavBarMenu .VPNavBarMenuGroup .button { font-family: var(--mx-type); }
-.Layout .VPHome { background: none; padding-bottom: 3rem; }
-.Layout .VPHome .VPHero, .Layout .VPHome .VPFeatures {
-  width: 100%; padding-inline: 0; margin-inline: auto;
+
+.Layout .VPNav,
+.Layout .VPNavBar,
+.Layout .VPNavBar .wrapper,
+.Layout .VPNavBar .container,
+.Layout .VPNavBar .content,
+.Layout .VPNavBar .content-body {
+  height: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  max-width: none !important;
 }
-.Layout .VPHome .VPHero .container { align-items: start; }
-.Layout .VPHome .VPHero .main { text-align: left; }
-.Layout .VPHome .VPHero .name {
-  background: none; -webkit-text-fill-color: currentColor;
-  font: 630 clamp(2rem, 5vw, 3.75rem)/1.1 var(--mx-type);
-  letter-spacing: -.04em; color: var(--mx-ink); max-width: none;
+
+.Layout .VPNav {
+  position: absolute !important;
+  z-index: 80 !important;
+  width: 0 !important;
+  overflow: visible !important;
+  pointer-events: none;
 }
-.Layout .VPHome .VPHero .tagline {
-  font: 440 1.125rem/1.6 var(--mx-type); color: var(--mx-muted);
-  max-width: 55ch; margin-inline: 0;
+
+.Layout .VPNavBar .title,
+.Layout .VPNavBarMenu,
+.Layout .VPNavBar .hamburger,
+.Layout .VPNavBar .divider,
+.Layout .VPNavBarAppearance,
+.Layout .VPNavScreen,
+.Layout .VPNavScreenAppearance {
+  display: none !important;
 }
-.Layout .VPFeature .box { align-items: start; text-align: left; }
-.Layout .VPFeature .title { font: 630 1.2rem/1.3 var(--mx-type); }
-.Layout .VPFeature .details { font: 440 1rem/1.55 var(--mx-type); color:var(--mx-muted); }
-.Layout .VPFeature { background:var(--mx-card);border:1px solid var(--mx-line); }
-.Layout .VPFeature:hover { border-color:var(--mx-accent); }
-.mx-site .vp-doc :is(h1,h2,h3) { font-family:var(--mx-type); letter-spacing:-.025em; }
-/* The global bar can wrap or include the inline app directory. Let its
-   content set the first row height. Only the guides navigation sticks.
-   VitePress already reserves the sidebar width on VPContent. */
+
+.Layout .VPNavBarSearch {
+  position: fixed !important;
+  top: var(--mx-search-top, -80px);
+  left: var(--mx-search-left, 0px);
+  z-index: 71;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px !important;
+  height: 44px !important;
+  flex-grow: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  pointer-events: auto;
+}
+
+.Layout .DocSearch-Button {
+  width: 44px !important;
+  height: 44px !important;
+  margin: 0;
+  padding: 0 !important;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mx-ink);
+}
+
+.Layout .DocSearch-Button-Placeholder,
+.Layout .DocSearch-Button-Keys {
+  display: none !important;
+}
+
+.Layout .DocSearch-Button .DocSearch-Search-Icon {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+  color: var(--mx-ink);
+}
+
+.Layout .DocSearch-Button:focus-visible,
+.Layout .VPLocalNav .menu:focus-visible {
+  outline: 2px solid var(--mx-accent);
+  outline-offset: 2px;
+}
+
+.mx-slot-search,
+.mx-slot-guide {
+  display: block;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  pointer-events: none;
+}
+
+.mx-slot-guide {
+  display: none;
+}
+
+@media (max-width: 959px) {
+  .Layout:not(.docs-home) .mx-slot-guide {
+    display: block;
+  }
+
+  .Layout:not(.docs-home) .VPLocalNav .menu {
+    position: fixed !important;
+    top: var(--mx-guide-top, -80px);
+    left: var(--mx-guide-left, 0px);
+    z-index: 80;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    color: var(--mx-ink);
+    background: transparent;
+  }
+
+  .Layout:not(.docs-home) .VPLocalNav .menu .menu-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
+}
+
+.Layout .VPLocalNav {
+  position: sticky !important;
+  top: var(--mx-height) !important;
+  z-index: 80 !important;
+  background: var(--mx-paper);
+  border-bottom: 1px solid var(--mx-line);
+}
+
+/* The open site menu drops out of the bar. Raise the header above the
+   local-nav strip only while that menu is open, so the strip can stay
+   above the guide control the rest of the time. */
+.Layout .mx-head:has(.mx-links[data-open]) {
+  z-index: 90;
+}
+
+.docs-home .VPLocalNav {
+  display: none;
+}
+
+.Layout .VPLocalNav .container > :last-child {
+  margin-left: auto;
+}
+
+.Layout .VPSidebar {
+  top: var(--mx-height) !important;
+  background-color: var(--mx-paper);
+  border-right: 1px solid var(--mx-line);
+}
+
+@media (max-width: 959px) {
+  .Layout:not(.docs-home) .VPSidebar {
+    top: calc(var(--mx-height) + 2.95rem) !important;
+  }
+}
+
+.mx-site .vp-doc :is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-top: calc(var(--mx-height) + 1.25rem);
+}
+
+.mx-site .vp-doc h1 {
+  font-family: var(--mx-type);
+  font-weight: 630;
+  font-size: clamp(2rem, 3.1vw, 2.65rem);
+  letter-spacing: -0.035em;
+  line-height: 1.13;
+  color: var(--mx-ink);
+}
+
+.mx-site .vp-doc :is(h2, h3) {
+  font-family: var(--mx-type);
+  letter-spacing: -0.025em;
+}
+
+.mx-site .vp-doc a {
+  color: var(--mx-ink);
+  text-decoration-color: color-mix(in srgb, var(--mx-accent) 45%, transparent);
+}
+
+.mx-site .vp-doc a:hover {
+  color: var(--mx-accent);
+  text-decoration-color: var(--mx-accent);
+}
+
+.mx-site .vp-doc :is(hr, h2) {
+  border-color: var(--mx-line);
+}
+
+.mx-home {
+  width: var(--mx-width);
+  margin-inline: auto;
+  padding-block: clamp(1.5rem, 4vh, 3rem) 4rem;
+}
+
+.mx-home h1 {
+  margin: 0;
+  font-family: var(--mx-type);
+  font-weight: 630;
+  font-size: clamp(2rem, 3.1vw, 2.65rem);
+  letter-spacing: -0.035em;
+  line-height: 1.13;
+  color: var(--mx-ink);
+}
+
+.mx-home .mx-lead {
+  margin: 1.3rem 0 0;
+  max-width: 56ch;
+  font-size: clamp(1.07rem, 1.55vw, 1.29rem);
+  letter-spacing: -0.014em;
+  line-height: 1.55;
+  color: var(--mx-muted);
+}
+
+.mx-tasks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.15rem;
+  margin-top: 2rem;
+}
+
+.mx-home .appcard {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: clamp(1.2rem, 1.9vw, 1.625rem);
+  background: var(--mx-card);
+  border: 1px solid var(--mx-line);
+  border-radius: 18px;
+  box-shadow: 0 2px 4px #40312009;
+}
+
+.mx-home .appcard:hover {
+  border-color: var(--mx-line);
+  box-shadow: 0 6px 22px #30281a0d;
+}
+
+.mx-home .appcard h2 {
+  margin: 0;
+  font-family: var(--mx-type);
+  font-weight: 630;
+  font-size: 1.35rem;
+  letter-spacing: -0.04em;
+  line-height: 1.2;
+  color: var(--mx-ink);
+}
+
+.mx-home .appcard p {
+  margin: 0.45rem 0 1.35rem;
+  color: var(--mx-muted);
+  font-size: 1rem;
+  line-height: 1.52;
+}
+
+.mx-home .go {
+  margin-top: auto;
+  width: fit-content;
+  color: var(--mx-accent);
+  font-weight: 620;
+  text-underline-offset: 0.24rem;
+}
+
+.mx-home .appcard:hover .go {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+}
+
 @media (min-width: 960px) {
   html.mx-site .Layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto 1fr auto;
+    grid-template-rows: auto auto 1fr auto;
   }
-  .Layout .mx-head { grid-row: 1; }
-  .Layout .VPNav { grid-row: 2; position: sticky; top: 0; }
-  .Layout .VPLocalNav { grid-row: 3; }
-  .Layout .VPSidebar, .Layout .VPContent { grid-area: 4 / 1; padding-top: 0; }
+
+  .Layout .mx-head {
+    grid-row: 1;
+    z-index: 70;
+  }
+
+  .Layout .VPLocalNav {
+    grid-row: 2;
+  }
+
+  .Layout .VPSidebar,
+  .Layout .VPContent {
+    grid-area: 3 / 1;
+    padding-top: 0;
+  }
+
   .Layout .VPSidebar {
-    position: sticky;
-    top: var(--vp-nav-height);
+    position: sticky !important;
+    top: var(--mx-height) !important;
     bottom: auto;
     align-self: start;
-    height: calc(100vh - var(--vp-nav-height));
-    height: calc(100dvh - var(--vp-nav-height));
+    height: calc(100vh - var(--mx-height));
+    height: calc(100dvh - var(--mx-height));
+    padding-top: 1.5rem;
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    box-shadow: none;
   }
-  .Layout .VPSidebar .curtain { display: none; }
-  .Layout .mx-foot { grid-row: 5; }
-  .Layout:has(.VPDoc.has-sidebar) .mx-foot { width: auto; margin-inline: calc(var(--vp-sidebar-width) + 2rem) 2rem; }
+
+  .Layout .VPSidebar .curtain {
+    display: none;
+  }
+
+  .Layout .mx-foot {
+    grid-row: 4;
+  }
+
+  .Layout:has(.VPDoc.has-sidebar) .mx-foot {
+    width: auto;
+    margin-inline: calc(var(--vp-sidebar-width) + 2rem) 2rem;
+  }
 }
 
-/* VitePress locks body scroll and puts the mobile screen in the viewport.
-   Keep its close button there too, even with a partly scrolled header. */
-@media (max-width: 767px) {
-  .Layout .VPNav { min-height: var(--vp-nav-height); }
-  .Layout .VPNavBar.screen-open {
-    position: fixed;
-    inset: 0 0 auto;
-    z-index: 1;
-    --site-header-bg: var(--mx-paper);
-  }
-}
-
-/* Align the outline with the first heading, then follow the guides bar. */
 @media (min-width: 1280px) {
   .Layout .VPDoc .aside-container {
     position: sticky;
-    top: calc(var(--vp-nav-height) + 1rem);
+    top: calc(var(--mx-height) + 1rem);
     padding-top: 0;
     height: auto;
-    max-height: calc(100vh - var(--vp-nav-height) - 1rem);
-    max-height: calc(100dvh - var(--vp-nav-height) - 1rem);
+    max-height: calc(100vh - var(--mx-height) - 1rem);
+    max-height: calc(100dvh - var(--mx-height) - 1rem);
   }
-  .Layout .VPDoc .aside-curtain { display: none; }
+
+  .Layout .VPDoc .aside-curtain {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  .mx-tasks {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .mx-tasks {
+    grid-template-columns: 1fr;
+    gap: 0.85rem;
+  }
+
+  .mx-home .appcard {
+    padding: 1.25rem;
+  }
 }
