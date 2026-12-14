@@ -81,9 +81,9 @@ export default defineConfig({
     // text and shifted the page (mobile CLS).
     ['link', { rel: 'preload', href: '/fonts/Onest-latin.woff2', as: 'font', type: 'font/woff2', crossorigin: '' }],
     ['link', { href: 'https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500;600;700;800&display=swap', rel: 'stylesheet' }],
-    ['link', { rel: 'stylesheet', href: 'https://ui.mctl.ai/0.20.2/mctl.css' }],
-    ['link', { rel: 'stylesheet', href: 'https://ui.mctl.ai/0.20.2/prose.css' }],
-    ['link', { rel: 'stylesheet', href: 'https://ui.mctl.ai/0.20.2/site.css' }],
+    ['link', { rel: 'stylesheet', href: 'https://ui.mctl.ai/0.23.0/mctl.css' }],
+    ['link', { rel: 'stylesheet', href: 'https://ui.mctl.ai/0.23.0/prose.css' }],
+    ['link', { rel: 'stylesheet', href: 'https://ui.mctl.ai/0.23.0/site.css' }],
     ['meta', { name: 'theme-color', content: '#faf9f6' }],
     ['meta', { property: 'og:image', content: 'https://docs.mctl.ai/og-image.png?v=2' }],
     ['meta', { property: 'og:image:width', content: '1200' }],
