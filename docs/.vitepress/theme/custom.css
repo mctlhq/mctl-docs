@@ -78,105 +78,8 @@
   color: var(--surface-fg-muted, #a4a8ae);
 }
 
-/* ── Nav ── */
-
-/* Match the landing shell on home and article pages, including sidebar mode. */
-.VPNavBar {
-  background: var(--site-header-bg, rgba(10, 11, 13, 0.8)) !important;
-  backdrop-filter: blur(var(--site-header-blur, 12px));
-  border-bottom: 1px solid var(--site-header-border, var(--surface-line, #1f242b));
-}
-
-.VPNavBar .wrapper,
-.VPNavBar.has-sidebar .wrapper {
-  padding: 0 var(--site-gutter, 20px) !important;
-}
-
-.VPNavBar .container,
-.VPNavBar.has-sidebar .container {
-  max-width: var(--site-content-width, 1400px) !important;
-}
-
-.VPNavBar.has-sidebar .container > .title {
-  position: static;
-  width: auto;
-  padding: 0;
-}
-
-.VPNavBar.has-sidebar .content {
-  position: static;
-  padding: 0 !important;
-  min-width: 0;
-}
-
-.VPNavBar .content-body {
-  background: transparent !important;
-}
-
-.VPNavBar .divider,
-.VPNavBarTitle.has-sidebar .title {
-  border-bottom: 0;
-}
-
-.VPNavBar .divider { display: none; }
-
-.VPNavBar .VPNavBarMenu .VPNavBarMenuLink,
-.VPNavBar .VPNavBarMenu .VPNavBarMenuGroup .button {
-  color: var(--surface-fg-muted, #a4a8ae);
-  font-family: 'Onest', 'Onest Fallback', var(--font-display, system-ui, -apple-system, sans-serif);
-  font-size: var(--site-nav-size, 0.95rem);
-  font-weight: var(--site-nav-weight, 500);
-}
-
-/* Same contract as .mctl-site-nav: the accent marks the primary action only,
-   so the hovered and the current item are neutral, and the current one is
-   underlined 2px in the text colour. */
-.VPNavBar .VPNavBarMenu .VPNavBarMenuLink:hover,
-.VPNavBar .VPNavBarMenu .VPNavBarMenuLink.active {
-  color: var(--surface-fg, #e6e7e9);
-}
-
-.VPNavBar .VPNavBarMenu .VPNavBarMenuLink.active {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-decoration-color: currentColor;
-  text-underline-offset: 8px;
-}
-
-/* ── Mobile nav screen ── */
-
-.VPNavScreen {
-  background-color: var(--surface-card, #15181d) !important;
-}
-
-.VPNavScreenMenuLink {
-  color: var(--surface-fg-muted, #a4a8ae) !important;
-  font-size: var(--text-label-size, 15.2px) !important;
-  font-weight: var(--mctl-typography-font-weight-medium, 500) !important;
-  border-bottom: none !important;
-  padding: 14px 0 !important;
-  transition: color 0.3s ease !important;
-}
-
-.VPNavScreenMenuLink:hover {
-  color: var(--accent, #e25a3c) !important;
-}
-
-/* Mobile menu group titles & links */
-.VPNavScreenMenuGroup .title {
-  color: var(--surface-fg-muted, #a4a8ae) !important;
-  font-size: var(--text-label-size, 15.2px) !important;
-  font-weight: var(--mctl-typography-font-weight-medium, 500) !important;
-  border-bottom: none !important;
-}
-
-.VPNavScreenMenuGroupLink {
-  color: var(--surface-fg-muted, #a4a8ae) !important;
-}
-
-.VPNavScreenMenuGroupLink:hover {
-  color: var(--accent, #e25a3c) !important;
-}
+/* The VitePress bar is not a second header. public-site.css collapses it.
+   Search stays mounted and is placed in the site header. */
 
 /* Brand mark — matches mctl-web LogoDefault */
 .brand-mark {
@@ -646,13 +549,6 @@ div[class*='language-'] {
 .vp-doc h3 {
   color: var(--surface-fg, #e6e7e9);
   font-weight: var(--mctl-typography-font-weight-semibold, 600);
-}
-
-/* ── Nav logo text ── */
-
-.VPNavBarTitle .title {
-  font-weight: var(--mctl-typography-font-weight-extrabold, 800) !important;
-  letter-spacing: 2px;
 }
 
 /* ── Hero brand ── */

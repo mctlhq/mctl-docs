@@ -2,7 +2,7 @@
 
 > This document bundles the entire documentation set of the MCTL AI-Native Kubernetes & GitOps Platform into a single unified file designed for LLMs with large context windows (1M+ tokens).
 
-Generated: 2026-12-13T14:24:59.272Z
+Generated: 2026-12-14T00:28:56.980Z
 Total Files Included: 34
 
 ================================================================================
@@ -11,39 +11,52 @@ Total Files Included: 34
 FILE: /index.md
 ================================================================================
 ---
-layout: home
+layout: page
 title: MCTL Docs
 titleTemplate: false
 description: Check workspace access, connect an AI assistant, deploy an app and troubleshoot services on MCTL.
-hero:
-  name: Platform documentation
-  tagline: Start with your workspace, connect your assistant or deploy a service from GitHub.
-features:
-  - title: Check your access
-    details: Confirm your invitation, sign in to the portal and check your workspace permissions.
-    link: /guides/first-user-checklist
-    linkText: First-user checklist
-  - title: Connect an assistant
-    details: Add the platform MCP server to your client and verify which tools you can use.
-    link: /mcp/connecting
-    linkText: Set up MCP
-  - title: Deploy your first app
-    details: Connect a repository, launch the build and check the live service.
-    link: /guides/deploy-first-app
-    linkText: Deployment guide
-  - title: Review a preview
-    details: Test a change in a temporary environment before you release it.
-    link: /guides/previews
-    linkText: Preview guide
-  - title: Manage a service
-    details: Inspect a deployment, change its configuration or roll back a release.
-    link: /guides/services
-    linkText: Service guide
-  - title: Fix a problem
-    details: Diagnose sign-in, build and rollout failures.
-    link: /reference/troubleshooting
-    linkText: Troubleshooting
+sidebar: false
+aside: false
+outline: false
+pageClass: docs-home
 ---
+
+<div class="mx-home">
+<h1>Platform documentation</h1>
+<p class="mx-lead">Start with your workspace, connect your assistant or deploy a service from GitHub.</p>
+<div class="mx-tasks">
+<article class="appcard">
+<h2>Check your access</h2>
+<p>Confirm your invitation, sign in to the portal and check your workspace permissions.</p>
+<a class="go" href="/guides/first-user-checklist">First-user checklist</a>
+</article>
+<article class="appcard">
+<h2>Connect an assistant</h2>
+<p>Add the platform MCP server to your client and verify which tools you can use.</p>
+<a class="go" href="/mcp/connecting">Set up MCP</a>
+</article>
+<article class="appcard">
+<h2>Deploy your first app</h2>
+<p>Connect a repository, launch the build and check the live service.</p>
+<a class="go" href="/guides/deploy-first-app">Deployment guide</a>
+</article>
+<article class="appcard">
+<h2>Review a preview</h2>
+<p>Test a change in a temporary environment before you release it.</p>
+<a class="go" href="/guides/previews">Preview guide</a>
+</article>
+<article class="appcard">
+<h2>Manage a service</h2>
+<p>Inspect a deployment, change its configuration or roll back a release.</p>
+<a class="go" href="/guides/services">Service guide</a>
+</article>
+<article class="appcard">
+<h2>Fix a problem</h2>
+<p>Diagnose sign-in, build and rollout failures.</p>
+<a class="go" href="/reference/troubleshooting">Troubleshooting</a>
+</article>
+</div>
+</div>
 
 
 ================================================================================

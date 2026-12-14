@@ -292,3 +292,22 @@ sprintf-js dependency exception as pending.
   search and Mermaid interaction checks are the earlier recorded browser
   evidence, not newly repeated browser tests. The separate OAuth and organic
   tracing acceptance boundaries above remain outside visual alignment.
+
+## Docs shell match (2026-12-14)
+
+The docs shell follows the mctl.ai header, container, and interior heading
+scale. Guides, search, the sidebar, and Mermaid stay in VitePress.
+
+- One sticky header. The VitePress section strip (the Guides title and the
+  top links) is removed. Those destinations stay in the sidebar. Local search
+  and the mobile guide-sidebar control sit in the header.
+- The Apps menu uses the same four glyphs and dropdown geometry as mctl.ai
+  (Telegram, Alice, Job Feed, Academy). The bar order matches mctl.ai:
+  Apps, Approach, Platform, Docs. The footer is Contact, Privacy, GitHub.
+- The homepage is a documentation page of the six existing tasks, on
+  `appcard` surfaces. It does not copy the app directory.
+- Article titles use Syne at weight 630 and `clamp(2rem, 3.1vw, 2.65rem)`.
+- Theme is system-only. There is no theme switch. `appearance: 'force-auto'`
+  follows `prefers-color-scheme` before first paint and when the OS theme
+  changes. Docs does not read or write `mctl-theme`, and
+  `vitepress-theme-appearance` does not override the OS theme.
