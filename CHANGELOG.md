@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.76](https://github.com/mctlhq/mctl-docs/compare/0.1.75...0.1.76) (2026-12-14)
+
+
+### Features
+
+* match the docs shell to the public site ([3c7c4f2](https://github.com/mctlhq/mctl-docs/commit/3c7c4f28d551da21d63b097e8737f3da835c547b))
+* match the docs shell to the public site ([f35dce5](https://github.com/mctlhq/mctl-docs/commit/f35dce57574d782a401d9d40a675a3cb39e7121c))
+
+
+### Bug Fixes
+
+* harden the docs mobile shell ([9503f4c](https://github.com/mctlhq/mctl-docs/commit/9503f4cb6ac47ce701b5e3f0cd16e3fae8a6217e))
+* raise the docs bar over Apps and short pickers ([ca54ce4](https://github.com/mctlhq/mctl-docs/commit/ca54ce49941921700160c63e136662a58bc07a15))
+
 ## [0.1.75](https://github.com/mctlhq/mctl-docs/compare/0.1.74...0.1.75) (2026-12-13)
 
 
