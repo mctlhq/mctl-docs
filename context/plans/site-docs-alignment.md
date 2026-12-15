@@ -228,8 +228,8 @@ These checks follow the completed design release; they do not change its status.
 - Live OAuth: the current Codex/ChatGPT MCTL connection successfully calls
   `mctl_whoami` as `mashkovd`. Reconnecting the existing Claude connector reaches
   the ZITADEL callback but is refused because its identity owns a separate
-  principal. Source principal `prn_01M51RRWSHH3VR3W4RTYY9238K` and existing
-  `mashkovd` principal `prn_01M39HRB7JRXZ2PHW5VVB695YZ` are both active human
+  principal. The source principal and the existing `mashkovd` principal
+  (ids recorded privately, not in this public repo) are both active human
   principals. No merge was performed. The documented admin merge moves live
   identities and disables the source, so the account owner must decide and a
   human admin must perform it. Other named clients have not been exercised.
