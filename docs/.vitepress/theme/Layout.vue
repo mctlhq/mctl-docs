@@ -48,7 +48,7 @@
                   </span>
                   Alice
                 </a>
-                <a href="https://jb.mctl.ai/">
+                <a href="https://jf.mctl.ai/">
                   <span class="mx-glyph gm">
                     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><rect x="2" y="6.8" width="20" height="14.2" rx="2.8" /><path d="M8 6.8V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1.8M2 11q10 5 20 0m-10 1.5v3" /></svg>
                   </span>
