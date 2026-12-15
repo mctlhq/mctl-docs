@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.78](https://github.com/mctlhq/mctl-docs/compare/0.1.77...0.1.78) (2026-12-15)
+
+
+### Bug Fixes
+
+* the Job Feed host is jf.mctl.ai, not jb.mctl.ai ([73c1088](https://github.com/mctlhq/mctl-docs/commit/73c10880f42e99e47907b8780f9f552ee9aa7e83))
+
 ## [0.1.77](https://github.com/mctlhq/mctl-docs/compare/0.1.76...0.1.77) (2026-12-14)
 
 
