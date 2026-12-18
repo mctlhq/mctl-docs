@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.79](https://github.com/mctlhq/mctl-docs/compare/0.1.78...0.1.79) (2026-12-18)
+
+
+### Bug Fixes
+
+* **docs:** drop retired mctl.ai pages and fix invitation links ([34467fd](https://github.com/mctlhq/mctl-docs/commit/34467fd83c1aec50a92583b61ebb03dcb6a74659))
+* **docs:** drop retired mctl.ai pages and fix invitation links ([55d7342](https://github.com/mctlhq/mctl-docs/commit/55d734203f2e833dc64b03ad1a3226de869c0cfa))
+
 ## [0.1.78](https://github.com/mctlhq/mctl-docs/compare/0.1.77...0.1.78) (2026-12-15)
 
 
