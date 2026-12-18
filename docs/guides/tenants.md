@@ -23,7 +23,7 @@ This calls the `mctl_create_tenant` tool, which submits a workflow that:
 
 ### Via Self-Service Form
 
-[Request an invitation](https://mctl.ai/platform/) without signing in. Confirm provisioning and MCTL sign-in with your operator before using the workspace.
+[Request an invitation](https://mctl.ai/contact/) without signing in. Confirm provisioning and MCTL sign-in with your operator before using the workspace.
 
 ## List Tenants
 

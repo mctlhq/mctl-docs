@@ -2,7 +2,7 @@
 
 > This document bundles the entire documentation set of the MCTL AI-Native Kubernetes & GitOps Platform into a single unified file designed for LLMs with large context windows (1M+ tokens).
 
-Generated: 2026-12-14T00:28:56.980Z
+Generated: 2026-12-18T22:15:42.118Z
 Total Files Included: 34
 
 ================================================================================
@@ -634,7 +634,7 @@ steps; submitting a request does not mean a workspace is ready.
 
 ## Step 1: Request a workspace and confirm access
 
-[Request an invitation](https://mctl.ai/platform/) with your contact details
+[Request an invitation](https://mctl.ai/contact/) with your contact details
 and a description of your project. You can submit the form without signing in.
 Once invited, confirm that your operator has enabled your account and provisioned
 your workspace. [Open the portal](https://app.mctl.ai/) if you have portal access.
@@ -817,7 +817,7 @@ repository. [Connect your MCP client](/mcp/connecting) before starting.
 
 - A GitHub account with push access to your application repository.
 - A provisioned MCTL tenant with working platform sign-in and developer access. If you do not have one yet, request one at
-  [mctl.ai](https://mctl.ai/platform/) or follow the instructions in the
+  [mctl.ai](https://mctl.ai/contact/) or follow the instructions in the
   [Quick Start](/getting-started/) guide.
 - An AI client connected to MCTL via MCP for the repository steps.
   See [Connecting](/mcp/connecting) for setup instructions.
@@ -2198,7 +2198,7 @@ This calls the `mctl_create_tenant` tool, which submits a workflow that:
 
 ### Via Self-Service Form
 
-[Request an invitation](https://mctl.ai/platform/) without signing in. Confirm provisioning and MCTL sign-in with your operator before using the workspace.
+[Request an invitation](https://mctl.ai/contact/) without signing in. Confirm provisioning and MCTL sign-in with your operator before using the workspace.
 
 ## List Tenants
 
