@@ -62,8 +62,6 @@
                 </a>
               </div>
             </div>
-            <a href="https://mctl.ai/approach/">Approach</a>
-            <a href="https://mctl.ai/platform/">Platform</a>
             <a href="https://docs.mctl.ai/" aria-current="true">Docs</a>
           </nav>
           <div class="mx-tools">

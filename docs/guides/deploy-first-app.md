@@ -14,7 +14,7 @@ repository. [Connect your MCP client](/mcp/connecting) before starting.
 
 - A GitHub account with push access to your application repository.
 - A provisioned MCTL tenant with working platform sign-in and developer access. If you do not have one yet, request one at
-  [mctl.ai](https://mctl.ai/platform/) or follow the instructions in the
+  [mctl.ai](https://mctl.ai/contact/) or follow the instructions in the
   [Quick Start](/getting-started/) guide.
 - An AI client connected to MCTL via MCP for the repository steps.
   See [Connecting](/mcp/connecting) for setup instructions.

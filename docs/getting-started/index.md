@@ -17,7 +17,7 @@ steps; submitting a request does not mean a workspace is ready.
 
 ## Step 1: Request a workspace and confirm access
 
-[Request an invitation](https://mctl.ai/platform/) with your contact details
+[Request an invitation](https://mctl.ai/contact/) with your contact details
 and a description of your project. You can submit the form without signing in.
 Once invited, confirm that your operator has enabled your account and provisioned
 your workspace. [Open the portal](https://app.mctl.ai/) if you have portal access.
