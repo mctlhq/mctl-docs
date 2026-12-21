@@ -48,9 +48,12 @@ describe('agent block', () => {
 
   test('matches the strip regex readers use, and nothing past the blank line', () => {
     const copy = AGENT_BLOCK + '\n# Title\n'
-    const m = AGENT_BLOCK_RE.exec(copy)
-    expect(m?.index).toBe(0)
-    expect(copy.slice(m![0].length)).toBe('# Title\n')
+    // The regex as the spec writes it, and our equivalent without backtracking.
+    for (const re of [/^---\nagent:\n(?:[ \t]+[^\n]*\n)+---\n\n*/, AGENT_BLOCK_RE]) {
+      const m = re.exec(copy)
+      expect(m?.index).toBe(0)
+      expect(copy.slice(m![0].length)).toBe('# Title\n')
+    }
   })
 
   test('holds nothing page-specific: no dates, versions or docs page URLs', () => {
@@ -129,7 +132,8 @@ describe('convertPage', () => {
     }
     const out = convertPage('# T\n\n<!--@include: ./parts/a.md-->\n', {
       renderComponent: stub,
-      pageDir: '/docs/guides',
+      file: '/docs/guides/page.md',
+      root: '/docs',
       readInclude: (abs) => {
         if (!(abs in files)) throw new Error(`read ${abs}`)
         return files[abs]
@@ -138,9 +142,25 @@ describe('convertPage', () => {
     expect(out).toBe('# T\n\nA.\n\nB.\n')
   })
 
-  test('leaves @include inside code examples alone', () => {
-    const src = '# T\n\n```md\n<!--@include: ./missing.md-->\n```\n'
+  test('handles @include the way VitePress does: anywhere, @/ root, ranges, missing files kept', () => {
+    const files: Record<string, string> = { '/docs/snip.sh': 'one\ntwo\nthree\n', '/docs/x.md': 'X.' }
+    const read = (abs: string) => {
+      if (!(abs in files)) throw new Error(`read ${abs}`)
+      return files[abs]
+    }
+    const src = '# T\n\n```sh\n<!--@include: @/snip.sh{2,3}-->\n```\n\n    <!--@include: ./missing.md-->\n\nSee <!--@include: ../x.md-->\n'
+    expect(convertPage(src, { renderComponent: stub, file: '/docs/g/page.md', root: '/docs', readInclude: read }))
+      .toBe('# T\n\n```sh\ntwo\nthree\n```\n\n    <!--@include: ./missing.md-->\n\nSee X.\n')
+  })
+
+  test('a quoted fence line inside plain code does not close it', () => {
+    const src = '# T\n\n````md\n> ```\n\n\n\nkept\n````\n'
     expect(convertPage(src, { renderComponent: stub })).toBe(src)
+  })
+
+  test('HTML inside inline code stays literal', () => {
+    const src = '# T\n\nWrite `<code>foo</code>` or <code v-pre>{{ x }}</code>.\n'
+    expect(convertPage(src, { renderComponent: stub })).toBe('# T\n\nWrite `<code>foo</code>` or `{{ x }}`.\n')
   })
 
   test('keeps blank lines inside code blocks, collapses them outside', () => {
@@ -204,9 +224,17 @@ test('generate writes a copy for every built page and verifyDist checks them', a
   expect(existsSync(join(dist, 'public/skip.md'))).toBe(false)
   expect(verifyDist(dist)).toEqual([])
 
+  const sitemap = readFileSync(join(dist, 'sitemap.xml'), 'utf8')
   write(dist, 'sitemap.xml', '<urlset></urlset>')
-  expect(verifyDist(dist)).toEqual(['sitemap.xml lists no pages'])
-  write(dist, 'sitemap.xml', '<urlset><url><loc>https://docs.mctl.ai/api/</loc></url></urlset>')
+  expect(verifyDist(dist)).toEqual(['sitemap.xml lists 0 pages, the build has 3'])
+  // Truncated: one complete entry, then a cut one.
+  write(dist, 'sitemap.xml', sitemap.slice(0, sitemap.indexOf('/mcp/connecting') + 5))
+  expect(verifyDist(dist)).toEqual([
+    'sitemap.xml is truncated: no closing </urlset>',
+    'sitemap.xml has an incomplete <url> entry',
+    'sitemap.xml lists 1 pages, the build has 3',
+  ])
+  write(dist, 'sitemap.xml', sitemap)
 
   rmSync(join(dist, 'api/index.md'))
   expect(verifyDist(dist)).toEqual([

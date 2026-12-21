@@ -39,8 +39,10 @@ export const AGENT_BLOCK = [
   '',
 ].join('\n')
 
-// The shape readers strip before hashing (mctlhq/mctl-academy#975).
-export const AGENT_BLOCK_RE = /^---\nagent:\n(?:[ \t]+[^\n]*\n)+---\n\n*/
+// The shape readers strip before hashing (mctlhq/mctl-academy#975), written
+// `^---\nagent:\n(?:[ \t]+[^\n]*\n)+---\n\n*` there. This is the same language
+// without the overlap between `[ \t]+` and `[^\n]*` that backtracks badly.
+export const AGENT_BLOCK_RE = /^---\nagent:\n(?:[ \t][^\n]*\n)+---\n\n*/
 
 // Vue components used in the docs, by the class of the element they render.
 // A page that uses an unlisted component fails the build: add it here.
@@ -111,7 +113,9 @@ export function decodeEntities(s: string): string {
 export function parseHtml(html: string): Node[] {
   const root: Node = { tag: '#root', attrs: {}, children: [] }
   const stack: Extract<Node, { tag: string }>[] = [root as Extract<Node, { tag: string }>]
-  const re = /<!--[\s\S]*?-->|<\/([a-zA-Z][\w-]*)\s*>|<([a-zA-Z][\w-]*)((?:\s+[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?)*)\s*(\/?)>|[^<]+|</g
+  // Attribute values never hold a raw `>`: Vue SSR escapes it, and the docs'
+  // own HTML does not use one.
+  const re = /<!--[\s\S]*?-->|<\/([a-zA-Z][\w-]*)\s*>|<([a-zA-Z][\w-]*)((?:\s|\/)[^>]*)?>|[^<]+|</g
   for (const m of html.matchAll(re)) {
     const top = stack[stack.length - 1]
     if (m[0].startsWith('<!--')) continue
@@ -124,12 +128,13 @@ export function parseHtml(html: string): Node[] {
     if (m[2]) {
       const tag = m[2].toLowerCase()
       const attrs: Record<string, string> = {}
-      for (const a of (m[3] ?? '').matchAll(/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) {
+      const raw = m[3] ?? ''
+      for (const a of raw.matchAll(/([^\s"'=/>]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) {
         attrs[a[1].toLowerCase()] = decodeEntities(a[2] ?? a[3] ?? a[4] ?? '')
       }
       const node = { tag, attrs, children: [] as Node[] }
       top.children.push(node)
-      if (!VOID.has(tag) && !m[4]) stack.push(node)
+      if (!VOID.has(tag) && !raw.trimEnd().endsWith('/')) stack.push(node)
       continue
     }
     top.children.push({ text: decodeEntities(m[0]) })
@@ -255,10 +260,12 @@ const FENCE = /^(\s*)(`{3,}|~{3,})(.*)$/
 export interface ConvertOptions {
   /** Renders a Vue component of this page as Markdown. */
   renderComponent: ComponentRenderer
-  /** Directory of the page; `<!--@include: path-->` resolves against it. */
-  pageDir?: string
-  /** Reads an included file by absolute path. */
-  readInclude?: (absPath: string) => string
+  /** Path of the page file; `<!--@include: path-->` resolves against it. */
+  file?: string
+  /** The docs root, for `<!--@include: @/path-->`. */
+  root?: string
+  /** Reads an included file by path; a throw leaves the directive as is. */
+  readInclude?: (path: string) => string
 }
 
 /**
@@ -267,15 +274,19 @@ export interface ConvertOptions {
  * block quotes.
  */
 export function codeLines(lines: string[]): boolean[] {
-  let fence: string | null = null
+  // Open fence: its marker and the block-quote depth it was opened at. Only a
+  // fence at that same depth closes it.
+  let open: { fence: string; depth: number } | null = null
   return lines.map((line) => {
-    const f = FENCE.exec(line.replace(/^\s*(?:>\s?)+/, ''))
-    if (fence) {
-      if (f && f[2][0] === fence[0] && f[2].length >= fence.length && !f[3].trim()) fence = null
+    const quote = /^(?:\s*>)*\s?/.exec(line)![0]
+    const depth = (quote.match(/>/g) ?? []).length
+    const f = FENCE.exec(line.slice(quote.length))
+    if (open) {
+      if (f && depth === open.depth && f[2][0] === open.fence[0] && f[2].length >= open.fence.length && !f[3].trim()) open = null
       return true
     }
     if (f) {
-      fence = f[2]
+      open = { fence: f[2], depth }
       return true
     }
     return false
@@ -298,25 +309,77 @@ function collapseBlankLines(lines: string[]): string[] {
  */
 export function convertPage(source: string, opts: ConvertOptions): string {
   const { data, body } = splitFrontMatter(source)
-  let lines = resolveIncludes(body.split(/\r?\n/), opts.pageDir ?? '.', opts.readInclude, 0)
-  lines = collapseBlankLines(convertLines(lines, opts))
+  const file = opts.file ?? 'page.md'
+  const src = resolveIncludes(body, file, opts.root ?? dirname(file), opts.readInclude, 0)
+  const lines = collapseBlankLines(convertLines(src.split(/\r?\n/), opts))
   let text = lines.join('\n')
   if (!hasH1(text) && data.title) text = `# ${data.title}\n\n${text}`
   return text + '\n'
 }
 
-// An include outside code is replaced by the file's body; a nested include
-// resolves against the directory of the file that contains it.
-function resolveIncludes(lines: string[], dir: string, read: ConvertOptions['readInclude'], depth: number): string[] {
-  const code = codeLines(lines)
-  return lines.flatMap((line, i) => {
-    const m = code[i] ? null : /^\s*<!--\s*@include:\s*(\S+?)\s*-->\s*$/.exec(line)
-    if (!m) return [line]
-    if (!read) throw new Error(`@include of ${m[1]} without a reader`)
-    if (depth > 5) throw new Error(`@include nested too deep at ${m[1]}`)
-    const abs = resolve(dir, m[1])
-    return resolveIncludes(splitFrontMatter(read(abs)).body.split(/\r?\n/), dirname(abs), read, depth + 1)
+// Mirrors VitePress' processIncludes, so the copy holds what the page shows:
+// every `<!--@include: path-->` is replaced, inside code too, a path is
+// relative to the file that holds the directive (`@/` is the docs root), a
+// `#region` or `{start,end}` suffix selects part of the file, an included .md
+// loses its front matter, and a file that cannot be read leaves the directive.
+function resolveIncludes(src: string, file: string, root: string, read: ConvertOptions['readInclude'], depth: number): string {
+  return src.replace(/<!--\s*@include:\s*(.*?)\s*-->/g, (all, target: string) => {
+    if (!target.length || !read) return all
+    if (depth > 20) throw new Error(`@include nested too deep at ${target}`)
+    const range = /\{(\d*),(\d*)\}$/.exec(target)
+    const region = /(#[\w-]+)/.exec(target)
+    const hasMeta = Boolean(region || range)
+    if (hasMeta) target = target.slice(0, -((region?.[0].length ?? 0) + (range?.[0].length ?? 0)))
+    const path = target[0] === '@' ? join(root, target.slice(target[1] === '/' ? 2 : 1)) : join(dirname(file), target)
+    let content: string
+    try {
+      content = read(path)
+    } catch {
+      return all
+    }
+    if (region) {
+      const lines = content.split(/\r?\n/)
+      const r = findRegion(lines, region[0].slice(1))
+      content = lines.slice(r?.start, r?.end).join('\n')
+    }
+    if (range) {
+      const lines = content.split(/\r?\n/)
+      content = lines.slice(range[1] ? parseInt(range[1], 10) - 1 : undefined, range[2] ? parseInt(range[2], 10) : undefined).join('\n')
+    }
+    if (!hasMeta && path.endsWith('.md')) content = splitFrontMatter(content).body
+    return resolveIncludes(content, path, root, read, depth + 1)
   })
+}
+
+// VitePress' findRegion: `// #region name` ... `// #endregion name` and the
+// equivalents of other languages.
+const REGION_RES = [
+  /^\/\/ ?#?((?:end)?region) ([\w*-]+)$/,
+  /^\/\* ?#((?:end)?region) ([\w*-]+) ?\*\/$/,
+  /^#pragma ((?:end)?region) ([\w*-]+)$/,
+  /^<!-- #?((?:end)?region) ([\w*-]+) -->$/,
+  /^#((?:End )Region) ([\w*-]+)$/,
+  /^::#((?:end)region) ([\w*-]+)$/,
+  /^# ?((?:end)?region) ([\w*-]+)$/,
+]
+
+function regionLine(line: string, re: RegExp, name: string, end: boolean): boolean {
+  const [full, tag, n] = re.exec(line.trim()) ?? []
+  return Boolean(full && tag && n === name && tag.match(end ? /^[Ee]nd ?[rR]egion$/ : /^[rR]egion$/))
+}
+
+function findRegion(lines: string[], name: string): { start: number; end: number } | null {
+  let re: RegExp | null = null
+  let start = -1
+  for (const [i, line] of lines.entries()) {
+    if (!re) {
+      re = REGION_RES.find((r) => regionLine(line, r, name, false)) ?? null
+      if (re) start = i + 1
+    } else if (regionLine(line, re, name, true)) {
+      return { start, end: i }
+    }
+  }
+  return null
 }
 
 function hasH1(text: string): boolean {
@@ -387,7 +450,7 @@ function convertLines(lines: string[], opts: ConvertOptions): string[] {
     }
 
     // A Vue component on its own line.
-    const comp = /^\s*<([A-Z][\w]*)\b[^>]*?(?:\/>|>\s*<\/\1>)\s*$/.exec(line)
+    const comp = /^ {0,3}<([A-Z][\w]*)\b[^>]*?(?:\/>|>\s*<\/\1>)\s*$/.exec(line)
     if (comp) {
       const md = opts.renderComponent(comp[1]).trim()
       for (const l of md.split('\n')) push(l)
@@ -395,7 +458,7 @@ function convertLines(lines: string[], opts: ConvertOptions): string[] {
     }
 
     // An HTML block: a paragraph that starts with a lowercase tag.
-    if (/^\s*<[a-z][\w-]*[\s>]/.test(line) && !/^\s*<(code|a|strong|em|b|i|kbd|br|span)\b/i.test(line)) {
+    if (/^ {0,3}<[a-z][\w-]*[\s>]/.test(line) && !/^\s*<(code|a|strong|em|b|i|kbd|br|span)\b/i.test(line)) {
       const html: string[] = []
       while (i < lines.length && lines[i].trim() !== '') html.push(lines[i++])
       i--
@@ -407,12 +470,18 @@ function convertLines(lines: string[], opts: ConvertOptions): string[] {
 
     // Heading anchors: ## Static {#static}
     line = line.replace(/^(#{1,6} .*?)\s+\{#[\w-]+\}\s*$/, '$1')
-    // Inline <code v-pre>...</code> and friends -> backticks.
-    line = line.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/g, (_a, inner: string) => '`' + decodeEntities(inner) + '`')
+    // Inline <code v-pre>...</code> and friends -> backticks, outside code spans.
+    line = outsideCodeSpans(line, (t) =>
+      t.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/g, (_a, inner: string) => '`' + decodeEntities(inner) + '`'))
     push(line)
   }
   if (containers.length) throw new Error('unclosed ::: container')
   return out
+}
+
+/** Applies `fn` to the parts of a line that are not inline code spans. */
+function outsideCodeSpans(line: string, fn: (text: string) => string): string {
+  return line.split(/(`+[^`]*?`+)/).map((part, i) => (i % 2 ? part : fn(part))).join('')
 }
 
 // ---------------------------------------------------------------------------
@@ -452,8 +521,11 @@ export function verifyDist(distDir: string): string[] {
   }
   const sitemap = join(distDir, 'sitemap.xml')
   if (existsSync(sitemap)) {
-    const locs = [...readFileSync(sitemap, 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1])
-    if (!locs.length) problems.push('sitemap.xml lists no pages')
+    const xml = readFileSync(sitemap, 'utf8')
+    const locs = [...xml.matchAll(/<url>\s*<loc>([^<]+)<\/loc>[^]*?<\/url>/g)].map((m) => m[1])
+    if (!/<\/urlset>\s*$/.test(xml)) problems.push('sitemap.xml is truncated: no closing </urlset>')
+    if ((xml.match(/<url>/g) ?? []).length !== locs.length) problems.push('sitemap.xml has an incomplete <url> entry')
+    if (locs.length !== pages.length) problems.push(`sitemap.xml lists ${locs.length} pages, the build has ${pages.length}`)
     for (const loc of locs) {
       const md = markdownPathForUrl(loc)
       if (!existsSync(join(distDir, md))) problems.push(`${loc}: no Markdown copy at ${md}`)
@@ -492,8 +564,9 @@ export async function generate(docsDir: string, distDir: string): Promise<number
     const htmlFile = join(distDir, htmlPath(rel))
     const body = convertPage(readFileSync(file, 'utf8'), {
       renderComponent: (name) => componentFromHtml(readFileSync(htmlFile, 'utf8'), name, rel),
-      pageDir: dirname(file),
-      readInclude: (abs) => readFileSync(abs, 'utf8'),
+      file,
+      root: docsDir,
+      readInclude: (p) => readFileSync(p, 'utf8'),
     })
     const out = join(distDir, markdownPath(rel))
     mkdirSync(dirname(out), { recursive: true })
