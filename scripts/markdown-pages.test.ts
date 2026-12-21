@@ -6,13 +6,13 @@ import { getMarkdownFiles } from './generate-llms-full'
 import {
   AGENT_BLOCK,
   AGENT_BLOCK_RE,
-  COMPONENT_ROOTS,
+  builtPages,
   checkCopy,
-  componentFromHtml,
-  convertPage,
   generate,
+  htmlToMarkdown,
+  linkTarget,
   markdownPath,
-  markdownPathForUrl,
+  pageOf,
   verifyDist,
 } from './markdown-pages'
 
@@ -30,16 +30,19 @@ agent:
 ---
 `
 
-const stub = (name: string) => {
-  expect(COMPONENT_ROOTS[name]).toBeDefined()
-  return `Rendered ${name}.`
-}
+const PAGE = 'https://docs.mctl.ai/guides/page'
+// A VitePress doc page: chrome outside .vp-doc, content inside.
+const doc = (content: string) =>
+  `<html><body><nav>Sidebar</nav><main class="main"><div class="vp-doc _x">${content}</div></main>` +
+  `<footer>Edit this page</footer></body></html>`
+const md = (content: string) => htmlToMarkdown(doc(content), PAGE).markdown
 
 function write(root: string, rel: string, body: string) {
   const p = join(root, rel)
   mkdirSync(join(p, '..'), { recursive: true })
   writeFileSync(p, body)
 }
+
 
 describe('agent block', () => {
   test('is the spec block, byte for byte', () => {
@@ -68,253 +71,114 @@ describe('agent block', () => {
   })
 })
 
+
 describe('URL scheme', () => {
-  test('a copy sits at the page source path', () => {
-    expect(markdownPath('mcp/connecting.md')).toBe('/mcp/connecting.md')
-    expect(markdownPath('getting-started/index.md')).toBe('/getting-started/index.md')
-    expect(markdownPath('index.md')).toBe('/index.md')
+  test('a copy sits at the page URL plus .md, a directory page at index.md', () => {
+    expect(pageOf('mcp/connecting.html')).toEqual({ url: 'https://docs.mctl.ai/mcp/connecting', copy: 'mcp/connecting.md' })
+    expect(pageOf('getting-started/index.html')).toEqual({ url: 'https://docs.mctl.ai/getting-started/', copy: 'getting-started/index.md' })
+    expect(pageOf('index.html')).toEqual({ url: 'https://docs.mctl.ai/', copy: 'index.md' })
   })
 
-  test('sitemap URLs map to the same copies', () => {
-    expect(markdownPathForUrl('https://docs.mctl.ai/mcp/connecting')).toBe('/mcp/connecting.md')
-    expect(markdownPathForUrl('https://docs.mctl.ai/getting-started/')).toBe('/getting-started/index.md')
-    expect(markdownPathForUrl('https://docs.mctl.ai/')).toBe('/index.md')
-  })
-})
-
-describe('convertPage', () => {
-  test('drops front matter and folds the title into the heading when the page has none', () => {
-    const out = convertPage('---\ntitle: "Hello: world"\ndescription: x\n---\n\nBody text.\n', { renderComponent: stub })
-    expect(out).toBe('# Hello: world\n\nBody text.\n')
-  })
-
-  test('keeps the page heading when it has one', () => {
-    const out = convertPage('---\ntitle: SEO title\n---\n\n# Page\n\nText\n', { renderComponent: stub })
-    expect(out).toBe('# Page\n\nText\n')
-  })
-
-  test('turns containers into quotes and code groups into labelled blocks', () => {
-    const src = [
-      '# T', '', '::: tip Monorepo', 'Pass `dockerfile_path`.', ':::', '', '::: danger', 'Careful.', ':::', '',
-      '::: code-group', '```json [Deploy]', '{"a": 1}', '```', '', '```bash [Shell]', 'echo hi', '```', ':::', '',
-    ].join('\n')
-    const out = convertPage(src, { renderComponent: stub })
-    expect(out).toContain('> **Monorepo**\n>\n> Pass `dockerfile_path`.')
-    expect(out).toContain('> **Danger**\n>\n> Careful.')
-    expect(out).toContain('**Deploy**\n\n```json\n{"a": 1}\n```')
-    expect(out).toContain('**Shell**\n\n```bash\necho hi\n```')
-    expect(out).not.toContain(':::')
-  })
-
-  test('leaves code blocks alone, even when they look like VitePress syntax', () => {
-    const src = '# T\n\n```yaml\nx: ${{ github.sha }}\n::: tip\n<McpSetup />\n```\n'
-    expect(convertPage(src, { renderComponent: stub })).toBe(src.slice(0))
-  })
-
-  test('removes heading anchors, v-pre code, script blocks and resolves components and HTML', () => {
-    const src = [
-      '<script setup>', 'import X from "./x"', '</script>', '',
-      '# T', '', '## Static {#static}', '', 'Pass <code v-pre>${{ github.ref_name }}</code> as tag.', '',
-      '<McpSetup />', '',
-      '<div class="cards">', '<h2>Card</h2>', '<p>See <a href="/x">the guide</a>.</p>', '</div>', '',
-    ].join('\n')
-    const out = convertPage(src, { renderComponent: stub })
-    expect(out).toBe([
-      '# T', '', '## Static', '', 'Pass `${{ github.ref_name }}` as tag.', '', 'Rendered McpSetup.', '',
-      '## Card', '', 'See [the guide](/x).', '',
-    ].join('\n'))
-  })
-
-  test('resolves @include, nested ones against the including file', () => {
-    const files: Record<string, string> = {
-      '/docs/guides/parts/a.md': '---\ntitle: part\n---\nA.\n\n<!--@include: ./b.md-->\n',
-      '/docs/guides/parts/b.md': 'B.\n',
-    }
-    const out = convertPage('# T\n\n<!--@include: ./parts/a.md-->\n', {
-      renderComponent: stub,
-      file: '/docs/guides/page.md',
-      root: '/docs',
-      readInclude: (abs) => {
-        if (!(abs in files)) throw Object.assign(new Error(`read ${abs}`), { code: 'ENOENT' })
-        return files[abs]
-      },
-    })
-    expect(out).toBe('# T\n\nA.\n\nB.\n')
-  })
-
-  test('handles @include the way VitePress does: anywhere, @/ root, ranges, missing files kept', () => {
-    const files: Record<string, string> = { '/docs/snip.sh': 'one\ntwo\nthree\n', '/docs/x.md': 'X.' }
-    const read = (abs: string) => {
-      if (!(abs in files)) throw Object.assign(new Error(`read ${abs}`), { code: 'ENOENT' })
-      return files[abs]
-    }
-    const src = '# T\n\n```sh\n<!--@include: @/snip.sh{2,3}-->\n```\n\n    <!--@include: ./missing.md-->\n\nSee <!--@include: ../x.md-->\n'
-    expect(convertPage(src, { renderComponent: stub, file: '/docs/g/page.md', root: '/docs', readInclude: read }))
-      .toBe('# T\n\n```sh\ntwo\nthree\n```\n\n    <!--@include: ./missing.md-->\n\nSee X.\n')
-  })
-
-  test('a quoted fence line inside plain code does not close it', () => {
-    const src = '# T\n\n````md\n> ```\n\n\n\nkept\n````\n'
-    expect(convertPage(src, { renderComponent: stub })).toBe(src)
-  })
-
-  test('a read error other than a missing file fails', () => {
-    const read = () => { throw Object.assign(new Error('EIO'), { code: 'EIO' }) }
-    expect(() => convertPage('# T\n\n<!--@include: ./x.md-->\n', { renderComponent: stub, file: '/d/p.md', readInclude: read })).toThrow('EIO')
-  })
-
-  test('an indented <script> is an example, an unclosed top-level one fails', () => {
-    const src = '# T\n\n    <script>\n\nAfter.\n'
-    expect(convertPage(src, { renderComponent: stub })).toBe(src)
-    expect(checkCopy(AGENT_BLOCK + '\n' + src)).toEqual([])
-    expect(() => convertPage('# T\n\n<script setup>\nx\n', { renderComponent: stub })).toThrow('without </script>')
-  })
-
-  test('quoted fences in the source are code too', () => {
-    const src = '# T\n\n> ```html\n> <code>foo</code>\n> ```\n'
-    expect(convertPage(src, { renderComponent: stub })).toBe(src)
-  })
-
-  test('a quoted fence ends with its block quote', () => {
-    const out = convertPage('# T\n\n> ```\n> code\n\n<McpSetup />\n', { renderComponent: stub })
-    expect(out).toBe('# T\n\n> ```\n> code\n\nRendered McpSetup.\n')
-  })
-
-  test('indented fences and containers are indented code, not syntax', () => {
-    const src = '# T\n\n    ```\n    ::: tip\n\n<McpSetup />\n'
-    expect(convertPage(src, { renderComponent: stub })).toBe('# T\n\n    ```\n    ::: tip\n\nRendered McpSetup.\n')
-  })
-
-  test('code spans close only on a run of the same length', () => {
-    const src = '# T\n\nWrite ``a ` <code>foo</code> ` b``.\n'
-    expect(convertPage(src, { renderComponent: stub })).toBe(src)
-  })
-
-  test('a Setext H1 counts as the page heading', () => {
-    const out = convertPage('Title\n=====\n\nText\n', { renderComponent: stub })
-    expect(out).toBe('Title\n=====\n\nText\n')
-    expect(checkCopy(AGENT_BLOCK + '\n' + out)).toEqual([])
-  })
-
-  test('HTML is converted safely: links, code delimiters, escaped text', () => {
-    const src = '<div>\n<p>A <a href="javascript:alert(1)">bad</a>, <a href="//evil.example/x">proto</a>, ' +
-      '<a href="/ok">ok</a>, <a href="mailto:a@b.c">mail</a>; <code>a`b</code> and 1 &lt; 2 *x*</p>\n' +
-      '<pre>```\ninner\n```</pre>\n</div>\n'
-    expect(convertPage('# T\n\n' + src, { renderComponent: stub })).toBe(
-      '# T\n\nA bad, proto, [ok](/ok), [mail](mailto:a@b.c); ``a`b`` and 1 \\< 2 \\*x\\*\n\n````\n```\ninner\n```\n````\n')
-  })
-
-  test('HTML inside inline code stays literal', () => {
-    const src = '# T\n\nWrite `<code>foo</code>` or <code v-pre>{{ x }}</code>.\n'
-    expect(convertPage(src, { renderComponent: stub })).toBe('# T\n\nWrite `<code>foo</code>` or `{{ x }}`.\n')
-  })
-
-  test('keeps blank lines inside code blocks, collapses them outside', () => {
-    const src = '# T\n\n\n\nText\n\n```sh\ncat <<EOF\na\n\n\n\nb\nEOF\n```\n'
-    expect(convertPage(src, { renderComponent: stub })).toBe('# T\n\nText\n\n```sh\ncat <<EOF\na\n\n\n\nb\nEOF\n```\n')
+  test('a build with both x.html and x/index.html fails', () => {
+    const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
+    write(dist, 'guide.html', doc('<h1>A</h1>'))
+    write(dist, 'guide/index.html', doc('<h1>B</h1>'))
+    expect(() => builtPages(dist)).toThrow(/share the URL https:\/\/docs\.mctl\.ai\/guide\//)
   })
 })
 
-test('a component is converted from its rendered HTML, tabs become headings', () => {
-  const html = '<main><div class="mcp-setup" data-v-1><h3>Sign in</h3><p>Use <code>https://x/mcp</code>.</p>' +
-    '<div role="tablist"><button role="tab">Cursor</button><button role="tab">Other</button></div>' +
-    '<div class="tab-content"><p>Add to <code>mcp.json</code></p><pre>{\n  &quot;url&quot;: 1\n}</pre><button>copy</button></div>' +
-    '<div class="tab-content" style="display:none;"><p>Plain &amp; simple</p></div></div><div class="after">no</div></main>'
-  expect(componentFromHtml(html, 'McpSetup', 'x.md')).toBe([
-    '### Sign in', 'Use `https://x/mcp`.', '### Cursor', 'Add to `mcp.json`', '```\n{\n  "url": 1\n}\n```',
-    '### Other', 'Plain & simple',
-  ].join('\n\n'))
-  expect(() => componentFromHtml(html, 'Unknown', 'x.md')).toThrow(/COMPONENT_ROOTS/)
+describe('htmlToMarkdown', () => {
+  test('takes the doc container only, without sidebar, footer or header anchors', () => {
+    const out = md('<h1 id="t">Title <a class="header-anchor" href="#t" aria-label="Permalink">\u200b</a></h1><p>Text.</p>')
+    expect(out).toBe('# Title\n\nText.\n')
+  })
+
+  test('falls back to the page container for layout: page', () => {
+    const html = '<html><body><nav>x</nav><div class="VPPage"><div><h1>Home</h1><p>Hi</p></div></div></body></html>'
+    expect(htmlToMarkdown(html, 'https://docs.mctl.ai/').markdown).toBe('# Home\n\nHi\n')
+  })
+
+  test('drops hidden parts, scripts and controls', () => {
+    const out = md('<h1>T</h1><p hidden>secret</p><div aria-hidden="true">x</div><script>alert(1)</script><button>copy</button><p>kept</p>')
+    expect(out).toBe('# T\n\nkept\n')
+  })
+
+  test('keeps only web and mail links, resolved against the page and encoded', () => {
+    const out = md('<h1>T</h1><p><a href="javascript:alert(1)">js</a> <a href="#s">here</a> ' +
+      '<a href="../x (1)">rel</a> <a href="//evil.example/y">proto</a> <a href="mailto:a@b.c">mail</a></p>')
+    expect(out).toBe('# T\n\njs here [rel](https://docs.mctl.ai/x%20%281%29) [proto](https://evil.example/y) [mail](mailto:a@b.c)\n')
+    expect(linkTarget('data:text/html,x', PAGE)).toBeNull()
+  })
+
+  test('highlighted code becomes a fenced block with its language, longer fence when needed', () => {
+    const out = md('<h1>T</h1><div class="language-yaml vp-adaptive-theme"><button class="copy"></button><span class="lang">yaml</span>' +
+      '<pre class="shiki"><code><span class="line"><span>a: ${{ x }}</span></span>\n<span class="line"><span>```</span></span></code></pre></div>')
+    expect(out).toBe('# T\n\n````yaml\na: ${{ x }}\n```\n````\n')
+  })
+
+  test('code groups label each block with its tab', () => {
+    const out = md('<h1>T</h1><div class="vp-code-group"><div class="tabs"><input type="radio"><label>Deploy</label>' +
+      '<input type="radio"><label>Rollback</label></div><div class="blocks">' +
+      '<div class="language-json active"><pre><code>{"a":1}</code></pre></div>' +
+      '<div class="language-bash"><pre><code>echo hi</code></pre></div></div></div>')
+    expect(out).toBe('# T\n\n**Deploy**\n\n```json\n{"a":1}\n```\n\n**Rollback**\n\n```bash\necho hi\n```\n')
+  })
+
+  test('mermaid diagrams keep their source', () => {
+    const out = md('<h1>T</h1><div class="mermaid-diagram" data-mermaid="flowchart%20LR%0A%20%20a%20--%3E%20b"></div>')
+    expect(out).toBe('# T\n\n```mermaid\nflowchart LR\n  a --> b\n```\n')
+  })
+
+  test('a component tab list labels its panels; a bare pre is code', () => {
+    const out = md('<h1>T</h1><div class="mcp-setup"><div role="tablist"><button role="tab">Cursor</button>' +
+      '<button role="tab">Other</button></div><div class="tab-content"><p>Add to <code>mcp.json</code></p>' +
+      '<pre>{"url": 1}</pre></div><div class="tab-content" style="display:none;"><p>Plain</p></div></div>')
+    expect(out).toBe('# T\n\n**Cursor**\n\nAdd to `mcp.json`\n\n```\n{"url": 1}\n```\n\n**Other**\n\nPlain\n')
+  })
+
+  test('escapes Markdown and < in text', () => {
+    expect(md('<h1>T</h1><p>Use &lt;team&gt; and *x*</p>')).toBe('# T\n\nUse \\<team> and \\*x\\*\n')
+  })
+
+  test('reports VitePress syntax that reached the page as text, not inside code', () => {
+    const { leftovers } = htmlToMarkdown(doc('<h1>T</h1><p>::: tip</p><p>Hi {{ name }}</p><pre><code>{{ ok }}</code></pre>'), PAGE)
+    expect(leftovers).toEqual(['::: container: ::: tip', '{{ }} interpolation: Hi {{ name }}'])
+  })
 })
 
-test('every docs page converts to a clean copy', async () => {
-  const files = await getMarkdownFiles(DOCS)
-  expect(files.length).toBeGreaterThan(20)
-  for (const file of files) {
-    const copy = AGENT_BLOCK + '\n' + convertPage(readFileSync(file, 'utf8'), { renderComponent: stub })
-    expect({ page: relative(DOCS, file), problems: checkCopy(copy) }).toEqual({ page: relative(DOCS, file), problems: [] })
-  }
-})
-
-test('checkCopy catches leftover VitePress syntax and a missing block', () => {
-  const ok = AGENT_BLOCK + '\n# T\n\n```\n{{ x }}\n:::\n```\n'
-  expect(checkCopy(ok)).toEqual([])
-  // A code block inside a container ends up quoted; it is still code.
-  const quoted = convertPage('# T\n\n::: tip\n```yaml\nsha: ${{ github.sha }}\n```\n:::\n', { renderComponent: stub })
-  expect(quoted).toBe('# T\n\n> **Tip**\n>\n> ```yaml\n> sha: ${{ github.sha }}\n> ```\n')
-  expect(checkCopy(AGENT_BLOCK + '\n' + quoted)).toEqual([])
-  expect(checkCopy(AGENT_BLOCK + '\n# T\n\n::: tip\n')).toContain('leftover ::: container')
-  expect(checkCopy(AGENT_BLOCK + '\n# T\n\nHi {{ name }}\n')).toContain('leftover {{ }} interpolation')
-  // A code span over two lines of one paragraph is still code.
-  expect(checkCopy(AGENT_BLOCK + '\n# T\n\nUse `a\n{{ x }}` here.\n')).toEqual([])
-  expect(checkCopy(AGENT_BLOCK + '\n# T\n\n<script setup>\n')).toContain('leftover <script>')
+test('checkCopy wants the block, a blank line and a # heading', () => {
+  expect(checkCopy(AGENT_BLOCK + '\n# T\n')).toEqual([])
   expect(checkCopy('# T\n')).toContain('does not start with the agent block and a blank line')
+  expect(checkCopy(AGENT_BLOCK + '\nText\n')).toContain('body does not start with a # heading')
 })
 
-test('generate writes a copy for every built page and verifyDist checks them', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'mdpages-'))
-  const docs = join(dir, 'docs')
-  const dist = join(dir, 'dist')
-  write(docs, 'index.md', '---\ntitle: Home\n---\n\nWelcome.\n')
-  write(docs, 'mcp/connecting.md', '---\ntitle: C\n---\n\n# Connect\n\n<McpSetup />\n')
-  write(docs, 'api/index.md', '# API\n')
-  write(docs, 'public/skip.md', 'PUBLIC')
-  write(dist, 'index.html', '<p>home</p>')
-  write(dist, 'mcp/connecting.html', '<div class="mcp-setup"><p>Widget text</p></div>')
-  write(dist, 'api/index.html', '<p>api</p>')
+test('generate writes a copy for every built page and verifyDist checks them', () => {
+  const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
+  write(dist, 'index.html', '<html><body><div class="VPPage"><h1>Home</h1></div></body></html>')
+  write(dist, 'mcp/connecting.html', doc('<h1>Connect</h1><p>Widget text</p>'))
+  write(dist, 'api/index.html', doc('<h1>API</h1>'))
   write(dist, '404.html', '<p>404</p>')
-  write(dist, 'sitemap.xml', '<urlset><url><loc>https://docs.mctl.ai/</loc></url><url><loc>https://docs.mctl.ai/mcp/connecting</loc></url><url><loc>https://docs.mctl.ai/api/</loc></url></urlset>')
 
-  expect(await generate(docs, dist)).toBe(3)
-  expect(readFileSync(join(dist, 'index.md'), 'utf8')).toBe(AGENT_BLOCK + '\n# Home\n\nWelcome.\n')
+  expect(generate(dist)).toEqual(['api/index.html', 'index.html', 'mcp/connecting.html'])
+  expect(readFileSync(join(dist, 'index.md'), 'utf8')).toBe(AGENT_BLOCK + '\n# Home\n')
   expect(readFileSync(join(dist, 'mcp/connecting.md'), 'utf8')).toBe(AGENT_BLOCK + '\n# Connect\n\nWidget text\n')
-  expect(existsSync(join(dist, 'api/index.md'))).toBe(true)
-  expect(existsSync(join(dist, 'public/skip.md'))).toBe(false)
+  expect(existsSync(join(dist, '404.md'))).toBe(false)
   expect(verifyDist(dist)).toEqual([])
 
-  const sitemap = readFileSync(join(dist, 'sitemap.xml'), 'utf8')
-  write(dist, 'sitemap.xml', '<urlset></urlset>')
-  expect(verifyDist(dist)).toEqual([
-    'api/index.html: not in sitemap.xml (https://docs.mctl.ai/api/)',
-    'index.html: not in sitemap.xml (https://docs.mctl.ai/)',
-    'mcp/connecting.html: not in sitemap.xml (https://docs.mctl.ai/mcp/connecting)',
-  ])
-  // Right count, wrong set: the home page twice, the API page missing.
-  write(dist, 'sitemap.xml', sitemap.replace('https://docs.mctl.ai/api/', 'https://docs.mctl.ai/'))
-  expect(verifyDist(dist)).toEqual([
-    'sitemap.xml lists https://docs.mctl.ai/ twice',
-    'api/index.html: not in sitemap.xml (https://docs.mctl.ai/api/)',
-  ])
-  // Truncated: one complete entry, then a cut one.
-  write(dist, 'sitemap.xml', sitemap.slice(0, sitemap.indexOf('/mcp/connecting') + 5))
-  expect(verifyDist(dist)).toEqual([
-    'sitemap.xml is truncated: no closing </urlset>',
-    'api/index.html: not in sitemap.xml (https://docs.mctl.ai/api/)',
-    'mcp/connecting.html: not in sitemap.xml (https://docs.mctl.ai/mcp/connecting)',
-  ])
-  // An entry with junk inside.
-  write(dist, 'sitemap.xml', sitemap.replace('</loc></url><url><loc>https://docs.mctl.ai/api/', '</loc><broken></url><url><loc>https://docs.mctl.ai/api/'))
-  expect(verifyDist(dist)).toEqual([
-    'sitemap.xml has a malformed <url> entry',
-    'mcp/connecting.html: not in sitemap.xml (https://docs.mctl.ai/mcp/connecting)',
-  ])
-  // An extra URL with a copy but no page.
-  write(dist, 'extra.md', AGENT_BLOCK + '\n# Extra\n')
-  write(dist, 'sitemap.xml', sitemap.replace('</urlset>', '<url><loc>https://docs.mctl.ai/extra</loc></url></urlset>'))
-  expect(verifyDist(dist)).toEqual(['sitemap.xml lists https://docs.mctl.ai/extra, which the build has no page for'])
-  rmSync(join(dist, 'extra.md'))
-  write(dist, 'sitemap.xml', sitemap)
-
   rmSync(join(dist, 'api/index.md'))
-  expect(verifyDist(dist)).toEqual([
-    'api/index.html: no Markdown copy at /api/index.md',
-    'https://docs.mctl.ai/api/: no Markdown copy at /api/index.md',
-  ])
+  write(dist, 'stray.md', AGENT_BLOCK + '\n# Stray\n')
+  expect(verifyDist(dist)).toEqual(['api/index.html: no Markdown copy at /api/index.md', '/stray.md: no page for this copy'])
+})
+
+test('generate fails on VitePress syntax left in a page', () => {
+  const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
+  write(dist, 'a.html', doc('<h1>A</h1><p>Hi {{ name }}</p>'))
+  expect(() => generate(dist)).toThrow('a.html: leftover {{ }} interpolation')
 })
 
 // Runs after a local `bun run build`; the Docker build runs the same checks in
 // scripts/markdown-pages.ts itself, which fails the build on any problem.
-test.skipIf(!existsSync(join(DIST, 'sitemap.xml')) || !existsSync(join(DIST, 'index.md')))(
+test.skipIf(!existsSync(join(DIST, 'index.md')))(
   'the built site has a valid copy of every page, with one identical block',
   () => {
     expect(verifyDist(DIST)).toEqual([])

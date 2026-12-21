@@ -12,7 +12,10 @@
     "test": "bun test ./docs/.vitepress/theme/mermaid-links.test.ts ./docs/.vitepress/canonical.test.ts ./docs/.vitepress/social.test.ts ./scripts/csp-hashes.test.ts ./scripts/generate-llms-full.test.ts ./scripts/markdown-pages.test.ts"
   },
   "devDependencies": {
+    "@types/turndown": "^5.0.6",
     "mermaid": "^11.13.0",
+    "parse5": "^8.1.1",
+    "turndown": "^7.2.5",
     "vitepress": "1.6.4"
   }
 }
