@@ -23,7 +23,7 @@
 // an endpoint changes, and its only top-level key is `agent`: readers strip
 // front matter of exactly that shape (AGENT_BLOCK_RE) before hashing.
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { dirname, join, relative } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import { getMarkdownFiles, sortFiles } from './generate-llms-full'
 
 export const ORIGIN = 'https://docs.mctl.ai'
@@ -255,8 +255,40 @@ const FENCE = /^(\s*)(`{3,}|~{3,})(.*)$/
 export interface ConvertOptions {
   /** Renders a Vue component of this page as Markdown. */
   renderComponent: ComponentRenderer
-  /** Reads a file for `<!--@include: path-->`, relative to the page. */
-  readInclude?: (path: string) => string
+  /** Directory of the page; `<!--@include: path-->` resolves against it. */
+  pageDir?: string
+  /** Reads an included file by absolute path. */
+  readInclude?: (absPath: string) => string
+}
+
+/**
+ * For each line, whether it is part of a fenced code block (the fence lines
+ * included). Fences inside block quotes count too, since containers become
+ * block quotes.
+ */
+export function codeLines(lines: string[]): boolean[] {
+  let fence: string | null = null
+  return lines.map((line) => {
+    const f = FENCE.exec(line.replace(/^\s*(?:>\s?)+/, ''))
+    if (fence) {
+      if (f && f[2][0] === fence[0] && f[2].length >= fence.length && !f[3].trim()) fence = null
+      return true
+    }
+    if (f) {
+      fence = f[2]
+      return true
+    }
+    return false
+  })
+}
+
+/** Collapses runs of blank lines outside code, and trims blank edges. */
+function collapseBlankLines(lines: string[]): string[] {
+  const code = codeLines(lines)
+  const out = lines.filter((line, i) => code[i] || line.trim() !== '' || (i > 0 && (code[i - 1] || lines[i - 1].trim() !== '')))
+  while (out.length && out[0].trim() === '') out.shift()
+  while (out.length && out[out.length - 1].trim() === '') out.pop()
+  return out
 }
 
 /**
@@ -266,32 +298,31 @@ export interface ConvertOptions {
  */
 export function convertPage(source: string, opts: ConvertOptions): string {
   const { data, body } = splitFrontMatter(source)
-  let lines = resolveIncludes(body, opts.readInclude, 0).split(/\r?\n/)
-  lines = convertLines(lines, opts)
-  let text = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim()
+  let lines = resolveIncludes(body.split(/\r?\n/), opts.pageDir ?? '.', opts.readInclude, 0)
+  lines = collapseBlankLines(convertLines(lines, opts))
+  let text = lines.join('\n')
   if (!hasH1(text) && data.title) text = `# ${data.title}\n\n${text}`
   return text + '\n'
 }
 
-function resolveIncludes(body: string, read: ConvertOptions['readInclude'], depth: number): string {
-  return body.replace(/^<!--\s*@include:\s*([^\s]+?)\s*-->$/gm, (_all, path: string) => {
-    if (!read) throw new Error(`@include of ${path} without a reader`)
-    if (depth > 5) throw new Error(`@include nested too deep at ${path}`)
-    return resolveIncludes(splitFrontMatter(read(path)).body, read, depth + 1)
+// An include outside code is replaced by the file's body; a nested include
+// resolves against the directory of the file that contains it.
+function resolveIncludes(lines: string[], dir: string, read: ConvertOptions['readInclude'], depth: number): string[] {
+  const code = codeLines(lines)
+  return lines.flatMap((line, i) => {
+    const m = code[i] ? null : /^\s*<!--\s*@include:\s*(\S+?)\s*-->\s*$/.exec(line)
+    if (!m) return [line]
+    if (!read) throw new Error(`@include of ${m[1]} without a reader`)
+    if (depth > 5) throw new Error(`@include nested too deep at ${m[1]}`)
+    const abs = resolve(dir, m[1])
+    return resolveIncludes(splitFrontMatter(read(abs)).body.split(/\r?\n/), dirname(abs), read, depth + 1)
   })
 }
 
 function hasH1(text: string): boolean {
-  let fence: string | null = null
-  for (const line of text.split('\n')) {
-    const f = FENCE.exec(line)
-    if (f && (!fence || f[2].startsWith(fence))) {
-      fence = fence ? null : f[2]
-      continue
-    }
-    if (!fence && /^# \S/.test(line)) return true
-  }
-  return false
+  const lines = text.split('\n')
+  const code = codeLines(lines)
+  return lines.some((line, i) => !code[i] && /^# \S/.test(line))
 }
 
 function convertLines(lines: string[], opts: ConvertOptions): string[] {
@@ -406,18 +437,9 @@ export function checkCopy(copy: string): string[] {
 
 /** The text outside fenced code blocks and inline code spans. */
 export function stripCode(md: string): string {
-  const out: string[] = []
-  let fence: string | null = null
-  for (const line of md.split('\n')) {
-    const f = FENCE.exec(line)
-    if (fence) {
-      if (f && f[2][0] === fence[0] && f[2].length >= fence.length && !f[3].trim()) fence = null
-      continue
-    }
-    if (f) { fence = f[2]; continue }
-    out.push(line.replace(/(`+)[\s\S]*?\1/g, ''))
-  }
-  return out.join('\n')
+  const lines = md.split('\n')
+  const code = codeLines(lines)
+  return lines.filter((_l, i) => !code[i]).map((l) => l.replace(/(`+)[\s\S]*?\1/g, '')).join('\n')
 }
 
 /** Every page the build emitted (HTML and sitemap) must have a valid copy. */
@@ -430,7 +452,9 @@ export function verifyDist(distDir: string): string[] {
   }
   const sitemap = join(distDir, 'sitemap.xml')
   if (existsSync(sitemap)) {
-    for (const [, loc] of readFileSync(sitemap, 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)) {
+    const locs = [...readFileSync(sitemap, 'utf8').matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1])
+    if (!locs.length) problems.push('sitemap.xml lists no pages')
+    for (const loc of locs) {
       const md = markdownPathForUrl(loc)
       if (!existsSync(join(distDir, md))) problems.push(`${loc}: no Markdown copy at ${md}`)
     }
@@ -468,7 +492,8 @@ export async function generate(docsDir: string, distDir: string): Promise<number
     const htmlFile = join(distDir, htmlPath(rel))
     const body = convertPage(readFileSync(file, 'utf8'), {
       renderComponent: (name) => componentFromHtml(readFileSync(htmlFile, 'utf8'), name, rel),
-      readInclude: (p) => readFileSync(join(dirname(file), p), 'utf8'),
+      pageDir: dirname(file),
+      readInclude: (abs) => readFileSync(abs, 'utf8'),
     })
     const out = join(distDir, markdownPath(rel))
     mkdirSync(dirname(out), { recursive: true })

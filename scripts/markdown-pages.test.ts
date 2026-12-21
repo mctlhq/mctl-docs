@@ -122,12 +122,30 @@ describe('convertPage', () => {
     ].join('\n'))
   })
 
-  test('resolves @include', () => {
-    const out = convertPage('# T\n\n<!--@include: ./part.md-->\n', {
+  test('resolves @include, nested ones against the including file', () => {
+    const files: Record<string, string> = {
+      '/docs/guides/parts/a.md': '---\ntitle: part\n---\nA.\n\n<!--@include: ./b.md-->\n',
+      '/docs/guides/parts/b.md': 'B.\n',
+    }
+    const out = convertPage('# T\n\n<!--@include: ./parts/a.md-->\n', {
       renderComponent: stub,
-      readInclude: () => '---\ntitle: part\n---\nIncluded.\n',
+      pageDir: '/docs/guides',
+      readInclude: (abs) => {
+        if (!(abs in files)) throw new Error(`read ${abs}`)
+        return files[abs]
+      },
     })
-    expect(out).toBe('# T\n\nIncluded.\n')
+    expect(out).toBe('# T\n\nA.\n\nB.\n')
+  })
+
+  test('leaves @include inside code examples alone', () => {
+    const src = '# T\n\n```md\n<!--@include: ./missing.md-->\n```\n'
+    expect(convertPage(src, { renderComponent: stub })).toBe(src)
+  })
+
+  test('keeps blank lines inside code blocks, collapses them outside', () => {
+    const src = '# T\n\n\n\nText\n\n```sh\ncat <<EOF\na\n\n\n\nb\nEOF\n```\n'
+    expect(convertPage(src, { renderComponent: stub })).toBe('# T\n\nText\n\n```sh\ncat <<EOF\na\n\n\n\nb\nEOF\n```\n')
   })
 })
 
@@ -155,6 +173,10 @@ test('every docs page converts to a clean copy', async () => {
 test('checkCopy catches leftover VitePress syntax and a missing block', () => {
   const ok = AGENT_BLOCK + '\n# T\n\n```\n{{ x }}\n:::\n```\n'
   expect(checkCopy(ok)).toEqual([])
+  // A code block inside a container ends up quoted; it is still code.
+  const quoted = convertPage('# T\n\n::: tip\n```yaml\nsha: ${{ github.sha }}\n```\n:::\n', { renderComponent: stub })
+  expect(quoted).toBe('# T\n\n> **Tip**\n>\n> ```yaml\n> sha: ${{ github.sha }}\n> ```\n')
+  expect(checkCopy(AGENT_BLOCK + '\n' + quoted)).toEqual([])
   expect(checkCopy(AGENT_BLOCK + '\n# T\n\n::: tip\n')).toContain('leftover ::: container')
   expect(checkCopy(AGENT_BLOCK + '\n# T\n\nHi {{ name }}\n')).toContain('leftover {{ }} interpolation')
   expect(checkCopy(AGENT_BLOCK + '\n# T\n\n<script setup>\n')).toContain('leftover <script>')
@@ -181,6 +203,10 @@ test('generate writes a copy for every built page and verifyDist checks them', a
   expect(existsSync(join(dist, 'api/index.md'))).toBe(true)
   expect(existsSync(join(dist, 'public/skip.md'))).toBe(false)
   expect(verifyDist(dist)).toEqual([])
+
+  write(dist, 'sitemap.xml', '<urlset></urlset>')
+  expect(verifyDist(dist)).toEqual(['sitemap.xml lists no pages'])
+  write(dist, 'sitemap.xml', '<urlset><url><loc>https://docs.mctl.ai/api/</loc></url></urlset>')
 
   rmSync(join(dist, 'api/index.md'))
   expect(verifyDist(dist)).toEqual([
