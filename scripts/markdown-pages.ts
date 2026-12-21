@@ -310,6 +310,9 @@ export function codeKinds(lines: string[]): CodeKind[] {
     const quote = /^(?:\s*>)*\s?/.exec(line)![0]
     const depth = (quote.match(/>/g) ?? []).length
     const f = FENCE.exec(line.slice(quote.length))
+    // A quoted fence also ends with its block quote (no lazy continuation
+    // for code); the line is then read as ordinary text.
+    if (open && depth < open.depth) open = null
     if (open) {
       if (f && depth === open.depth && f[2][0] === open.fence[0] && f[2].length >= open.fence.length && !f[3].trim()) {
         open = null
@@ -572,7 +575,8 @@ export function checkCopy(copy: string): string[] {
   if (!/^# \S/.test(body) && !/^[^\n]*\S[^\n]*\n=+[ \t]*(\n|$)/.test(body)) problems.push('body does not start with a level-1 heading')
   const prose = stripCode(body)
   if (/^\s*:::/m.test(prose)) problems.push('leftover ::: container')
-  if (/<script\b/i.test(prose)) problems.push('leftover <script>')
+  // VitePress only treats an unindented <script> as page code.
+  if (/^<script\b/im.test(prose)) problems.push('leftover <script>')
   if (/\{\{[\s\S]*?\}\}/.test(prose)) problems.push('leftover {{ }} interpolation')
   if (/<[A-Z][\w]*[\s/>]/.test(prose)) problems.push('leftover Vue component')
   if (/\{#[\w-]+\}/.test(prose)) problems.push('leftover {#anchor}')
@@ -604,7 +608,16 @@ export function verifyDist(distDir: string): string[] {
     const body = /<urlset\b[^>]*>([^]*)<\/urlset>\s*$/.exec(xml)
     if (!body) problems.push('sitemap.xml is truncated: no closing </urlset>')
     else if (body[1].replace(entry, '').trim()) problems.push('sitemap.xml has a malformed <url> entry')
-    if (locs.length !== pages.length) problems.push(`sitemap.xml lists ${locs.length} pages, the build has ${pages.length}`)
+    // The sitemap and the built pages must name the same set of URLs.
+    const listed = new Set<string>()
+    for (const loc of locs) {
+      if (listed.has(loc)) problems.push(`sitemap.xml lists ${loc} twice`)
+      listed.add(loc)
+    }
+    for (const page of pages) {
+      const url = ORIGIN + '/' + page.replace(/(^|\/)index\.html$/, '$1').replace(/\.html$/, '')
+      if (!listed.has(url)) problems.push(`${page}: not in sitemap.xml (${url})`)
+    }
     for (const loc of locs) {
       const md = markdownPathForUrl(loc)
       if (!existsSync(join(distDir, md))) problems.push(`${loc}: no Markdown copy at ${md}`)
@@ -622,7 +635,7 @@ function walk(dir: string, base = dir): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const full = join(dir, e.name)
     return e.isDirectory() ? walk(full, base) : [relative(base, full).split('\\').join('/')]
-  })
+  }).sort()
 }
 
 // ---------------------------------------------------------------------------

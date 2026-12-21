@@ -166,12 +166,18 @@ describe('convertPage', () => {
   test('an indented <script> is an example, an unclosed top-level one fails', () => {
     const src = '# T\n\n    <script>\n\nAfter.\n'
     expect(convertPage(src, { renderComponent: stub })).toBe(src)
+    expect(checkCopy(AGENT_BLOCK + '\n' + src)).toEqual([])
     expect(() => convertPage('# T\n\n<script setup>\nx\n', { renderComponent: stub })).toThrow('without </script>')
   })
 
   test('quoted fences in the source are code too', () => {
     const src = '# T\n\n> ```html\n> <code>foo</code>\n> ```\n'
     expect(convertPage(src, { renderComponent: stub })).toBe(src)
+  })
+
+  test('a quoted fence ends with its block quote', () => {
+    const out = convertPage('# T\n\n> ```\n> code\n\n<McpSetup />\n', { renderComponent: stub })
+    expect(out).toBe('# T\n\n> ```\n> code\n\nRendered McpSetup.\n')
   })
 
   test('code spans close only on a run of the same length', () => {
@@ -261,16 +267,30 @@ test('generate writes a copy for every built page and verifyDist checks them', a
 
   const sitemap = readFileSync(join(dist, 'sitemap.xml'), 'utf8')
   write(dist, 'sitemap.xml', '<urlset></urlset>')
-  expect(verifyDist(dist)).toEqual(['sitemap.xml lists 0 pages, the build has 3'])
+  expect(verifyDist(dist)).toEqual([
+    'api/index.html: not in sitemap.xml (https://docs.mctl.ai/api/)',
+    'index.html: not in sitemap.xml (https://docs.mctl.ai/)',
+    'mcp/connecting.html: not in sitemap.xml (https://docs.mctl.ai/mcp/connecting)',
+  ])
+  // Right count, wrong set: the home page twice, the API page missing.
+  write(dist, 'sitemap.xml', sitemap.replace('https://docs.mctl.ai/api/', 'https://docs.mctl.ai/'))
+  expect(verifyDist(dist)).toEqual([
+    'sitemap.xml lists https://docs.mctl.ai/ twice',
+    'api/index.html: not in sitemap.xml (https://docs.mctl.ai/api/)',
+  ])
   // Truncated: one complete entry, then a cut one.
   write(dist, 'sitemap.xml', sitemap.slice(0, sitemap.indexOf('/mcp/connecting') + 5))
   expect(verifyDist(dist)).toEqual([
     'sitemap.xml is truncated: no closing </urlset>',
-    'sitemap.xml lists 1 pages, the build has 3',
+    'api/index.html: not in sitemap.xml (https://docs.mctl.ai/api/)',
+    'mcp/connecting.html: not in sitemap.xml (https://docs.mctl.ai/mcp/connecting)',
   ])
   // An entry with junk inside.
   write(dist, 'sitemap.xml', sitemap.replace('</loc></url><url><loc>https://docs.mctl.ai/api/', '</loc><broken></url><url><loc>https://docs.mctl.ai/api/'))
-  expect(verifyDist(dist)).toEqual(['sitemap.xml has a malformed <url> entry', 'sitemap.xml lists 2 pages, the build has 3'])
+  expect(verifyDist(dist)).toEqual([
+    'sitemap.xml has a malformed <url> entry',
+    'mcp/connecting.html: not in sitemap.xml (https://docs.mctl.ai/mcp/connecting)',
+  ])
   write(dist, 'sitemap.xml', sitemap)
 
   rmSync(join(dist, 'api/index.md'))
@@ -302,4 +322,39 @@ test('llms.txt lists exactly the copies of the docs pages and says how to strip 
     .map((f) => 'https://docs.mctl.ai' + markdownPath(relative(DOCS, f)))
     .sort()
   expect(listed).toEqual(pages)
+})
+
+// The Accept regexes of nginx.conf, run here with the cases probed against
+// nginx itself (PCRE and JS agree on the constructs they use).
+test('nginx negotiates Markdown only for the text/markdown media range without q=0', () => {
+  const conf = readFileSync(join(import.meta.dir, '..', 'nginx.conf'), 'utf8')
+  const block = /map \$http_accept \$accept_markdown \{([^]*?)\n\}/.exec(conf)![1]
+  const rules = [...block.matchAll(/^\s*'~\*((?:[^'\\]|\\.)*)' ([01]);$/gm)].map(([, rx, v]) => ({
+    re: new RegExp(rx.replace(/\\(.)/g, '$1'), 'i'),
+    value: v,
+  }))
+  expect(rules.map((r) => r.value)).toEqual(['0', '1'])
+  const negotiate = (accept: string) => rules.find((r) => r.re.test(accept))?.value ?? '0'
+  const cases: Record<string, string> = {
+    'text/markdown': '1',
+    'text/markdown, text/html': '1',
+    'text/html, */*;q=0.8, text/markdown': '1',
+    'text/markdown; q=0.5, text/html': '1',
+    'TEXT/Markdown ;q=0.9': '1',
+    'text/markdown;x-q0': '1',
+    'text/markdown;x-q=0': '1',
+    "application/x`custom, text/markdown": '1',
+    "application/x'c$1, text/markdown": '1',
+    'text/html': '0',
+    '': '0',
+    'text/html, text/markdown;q=0': '0',
+    'text/markdown;q=0.0, text/html': '0',
+    'text/markdown; charset=utf-8; q=0': '0',
+    'text/markdown;x-q0;q=0': '0',
+    'text/html, text/markdown-example': '0',
+    'application/xtext/markdown': '0',
+    'text/html;x="a, text/markdown, y"': '0',
+    'text/html;x="a\\", text/markdown, b"': '0',
+  }
+  for (const [accept, want] of Object.entries(cases)) expect({ accept, got: negotiate(accept) }).toEqual({ accept, got: want })
 })
