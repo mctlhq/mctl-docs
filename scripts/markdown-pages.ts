@@ -277,7 +277,8 @@ const CONTAINER_TITLES: Record<string, string> = {
   important: 'Important', caution: 'Caution',
 }
 
-const FENCE = /^(\s*)(`{3,}|~{3,})(.*)$/
+// A fence may be indented by up to three spaces; more is indented code.
+const FENCE = /^( {0,3})(`{3,}|~{3,})(.*)$/
 
 export interface ConvertOptions {
   /** Renders a Vue component of this page as Markdown. */
@@ -307,7 +308,7 @@ export function codeKinds(lines: string[]): CodeKind[] {
   // fence at that same depth closes it.
   let open: { fence: string; depth: number } | null = null
   return lines.map((line): CodeKind => {
-    const quote = /^(?:\s*>)*\s?/.exec(line)![0]
+    const quote = /^(?: {0,3}> ?)*/.exec(line)![0]
     const depth = (quote.match(/>/g) ?? []).length
     const f = FENCE.exec(line.slice(quote.length))
     // A quoted fence also ends with its block quote (no lazy continuation
@@ -457,7 +458,7 @@ function convertLines(lines: string[], opts: ConvertOptions): string[] {
     }
 
     // Custom containers: ::: tip Title ... :::
-    const open = /^\s*:::+\s*([\w-]+)\s*(.*)$/.exec(line)
+    const open = /^ {0,3}:::+\s*([\w-]+)\s*(.*)$/.exec(line)
     if (open) {
       const type = open[1]
       const codeGroup = type === 'code-group'
@@ -471,7 +472,7 @@ function convertLines(lines: string[], opts: ConvertOptions): string[] {
       }
       continue
     }
-    if (/^\s*:::+\s*$/.test(line)) {
+    if (/^ {0,3}:::+\s*$/.test(line)) {
       const c = containers.pop()
       if (c?.quote) {
         while (out.length && /^>+\s*$/.test(out[out.length - 1])) out.pop()
@@ -526,7 +527,7 @@ function convertLines(lines: string[], opts: ConvertOptions): string[] {
  * Applies `fn` to the parts of a line that are not inline code spans. As in
  * CommonMark, a span closes only at a backtick run of the same length.
  */
-export function outsideCodeSpans(line: string, fn: (text: string) => string): string {
+export function outsideCodeSpans(line: string, fn: (text: string) => string, span: (code: string) => string = (c) => c): string {
   let out = ''
   let text = ''
   let i = 0
@@ -555,7 +556,7 @@ export function outsideCodeSpans(line: string, fn: (text: string) => string): st
       i += n
       continue
     }
-    out += fn(text) + line.slice(i, close + n)
+    out += fn(text) + span(line.slice(i, close + n))
     text = ''
     i = close + n
   }
@@ -587,7 +588,13 @@ export function checkCopy(copy: string): string[] {
 export function stripCode(md: string): string {
   const lines = md.split('\n')
   const code = codeLines(lines)
-  return lines.filter((_l, i) => !code[i]).map((l) => l.replace(/(`+)[\s\S]*?\1/g, '')).join('\n')
+  // Code spans may run over several lines of one paragraph, not past it.
+  return lines
+    .map((l, i) => (code[i] ? '' : l))
+    .join('\n')
+    .split(/\n[ \t]*\n/)
+    .map((para) => outsideCodeSpans(para, (t) => t, () => ''))
+    .join('\n\n')
 }
 
 /** Every page the build emitted (HTML and sitemap) must have a valid copy. */
@@ -614,9 +621,14 @@ export function verifyDist(distDir: string): string[] {
       if (listed.has(loc)) problems.push(`sitemap.xml lists ${loc} twice`)
       listed.add(loc)
     }
+    const built = new Set<string>()
     for (const page of pages) {
       const url = ORIGIN + '/' + page.replace(/(^|\/)index\.html$/, '$1').replace(/\.html$/, '')
+      built.add(url)
       if (!listed.has(url)) problems.push(`${page}: not in sitemap.xml (${url})`)
+    }
+    for (const loc of listed) {
+      if (!built.has(loc)) problems.push(`sitemap.xml lists ${loc}, which the build has no page for`)
     }
     for (const loc of locs) {
       const md = markdownPathForUrl(loc)

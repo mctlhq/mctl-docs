@@ -180,6 +180,11 @@ describe('convertPage', () => {
     expect(out).toBe('# T\n\n> ```\n> code\n\nRendered McpSetup.\n')
   })
 
+  test('indented fences and containers are indented code, not syntax', () => {
+    const src = '# T\n\n    ```\n    ::: tip\n\n<McpSetup />\n'
+    expect(convertPage(src, { renderComponent: stub })).toBe('# T\n\n    ```\n    ::: tip\n\nRendered McpSetup.\n')
+  })
+
   test('code spans close only on a run of the same length', () => {
     const src = '# T\n\nWrite ``a ` <code>foo</code> ` b``.\n'
     expect(convertPage(src, { renderComponent: stub })).toBe(src)
@@ -240,6 +245,8 @@ test('checkCopy catches leftover VitePress syntax and a missing block', () => {
   expect(checkCopy(AGENT_BLOCK + '\n' + quoted)).toEqual([])
   expect(checkCopy(AGENT_BLOCK + '\n# T\n\n::: tip\n')).toContain('leftover ::: container')
   expect(checkCopy(AGENT_BLOCK + '\n# T\n\nHi {{ name }}\n')).toContain('leftover {{ }} interpolation')
+  // A code span over two lines of one paragraph is still code.
+  expect(checkCopy(AGENT_BLOCK + '\n# T\n\nUse `a\n{{ x }}` here.\n')).toEqual([])
   expect(checkCopy(AGENT_BLOCK + '\n# T\n\n<script setup>\n')).toContain('leftover <script>')
   expect(checkCopy('# T\n')).toContain('does not start with the agent block and a blank line')
 })
@@ -291,6 +298,11 @@ test('generate writes a copy for every built page and verifyDist checks them', a
     'sitemap.xml has a malformed <url> entry',
     'mcp/connecting.html: not in sitemap.xml (https://docs.mctl.ai/mcp/connecting)',
   ])
+  // An extra URL with a copy but no page.
+  write(dist, 'extra.md', AGENT_BLOCK + '\n# Extra\n')
+  write(dist, 'sitemap.xml', sitemap.replace('</urlset>', '<url><loc>https://docs.mctl.ai/extra</loc></url></urlset>'))
+  expect(verifyDist(dist)).toEqual(['sitemap.xml lists https://docs.mctl.ai/extra, which the build has no page for'])
+  rmSync(join(dist, 'extra.md'))
   write(dist, 'sitemap.xml', sitemap)
 
   rmSync(join(dist, 'api/index.md'))
@@ -338,6 +350,9 @@ test('nginx negotiates Markdown only for the text/markdown media range without q
   const cases: Record<string, string> = {
     'text/markdown': '1',
     'text/markdown, text/html': '1',
+    'text/html,, text/markdown': '1',
+    ', text/markdown': '1',
+    'text/html,, text/markdown;q=0': '0',
     'text/html, */*;q=0.8, text/markdown': '1',
     'text/markdown; q=0.5, text/html': '1',
     'TEXT/Markdown ;q=0.9': '1',
