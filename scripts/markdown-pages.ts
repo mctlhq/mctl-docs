@@ -149,22 +149,40 @@ const hidden = (n: Extract<Node, { tag: string }>) =>
   'hidden' in n.attrs || n.attrs['aria-hidden'] === 'true' || SKIP.has(n.tag)
 
 function inline(n: Node): string {
-  if (!isEl(n)) return n.text
+  if (!isEl(n)) return escapeText(n.text)
   if (hidden(n)) return ''
   const inner = () => n.children.map(inline).join('')
   switch (n.tag) {
     case 'br': return '\n'
-    case 'code': case 'kbd': return '`' + collapse(textOf(n)) + '`'
+    case 'code': case 'kbd': return codeSpan(collapse(textOf(n)))
     case 'strong': case 'b': { const t = collapse(inner()); return t ? `**${t}**` : '' }
     case 'em': case 'i': { const t = collapse(inner()); return t ? `*${t}*` : '' }
     case 'a': {
       const t = collapse(inner())
-      const href = n.attrs.href
-      return t && href && !href.startsWith('#') && href !== t ? `[${t}](${href})` : t
+      const href = safeHref(n.attrs.href)
+      return t && href && href !== t ? `[${t}](${href})` : t
     }
     default: return inner()
   }
 }
+
+// Only links an agent can follow safely: http(s), mailto and site paths.
+const safeHref = (href: string | undefined) =>
+  href && (/^(https?:\/\/|mailto:)/i.test(href) || /^\/(?!\/)/.test(href)) ? href : null
+
+/** Code span or fence delimiter one backtick longer than any run inside. */
+function ticks(text: string, min: number): string {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((r) => r.length))
+  return '`'.repeat(Math.max(min, longest + 1))
+}
+
+function codeSpan(text: string): string {
+  const t = ticks(text, 1)
+  const pad = /^`|`$/.test(text) ? ' ' : ''
+  return t + pad + text + pad + t
+}
+
+const escapeText = (text: string) => text.replace(/([\\`*_[\]<])/g, '\\$1')
 
 const inlineText = (nodes: Node[]) =>
   nodes.map(inline).join('').split('\n').map(collapse).filter(Boolean).join('\n')
@@ -213,7 +231,11 @@ function block(n: Extract<Node, { tag: string }>): string[] {
     return t ? ['#'.repeat(Number(h[1])) + ' ' + t] : []
   }
   switch (n.tag) {
-    case 'pre': return ['```\n' + textOf(n).replace(/\n+$/, '') + '\n```']
+    case 'pre': {
+      const body = textOf(n).replace(/\n+$/, '')
+      const fence = ticks(body, 3)
+      return [fence + '\n' + body + '\n' + fence]
+    }
     case 'hr': return ['---']
     case 'ul': case 'ol': {
       const items = n.children.filter((c) => isEl(c) && c.tag === 'li') as Extract<Node, { tag: string }>[]
@@ -274,22 +296,32 @@ export interface ConvertOptions {
  * block quotes.
  */
 export function codeLines(lines: string[]): boolean[] {
+  return codeKinds(lines).map(Boolean)
+}
+
+export type CodeKind = 'open' | 'body' | 'close' | null
+
+/** Like codeLines, but tells a fence's opening and closing lines apart. */
+export function codeKinds(lines: string[]): CodeKind[] {
   // Open fence: its marker and the block-quote depth it was opened at. Only a
   // fence at that same depth closes it.
   let open: { fence: string; depth: number } | null = null
-  return lines.map((line) => {
+  return lines.map((line): CodeKind => {
     const quote = /^(?:\s*>)*\s?/.exec(line)![0]
     const depth = (quote.match(/>/g) ?? []).length
     const f = FENCE.exec(line.slice(quote.length))
     if (open) {
-      if (f && depth === open.depth && f[2][0] === open.fence[0] && f[2].length >= open.fence.length && !f[3].trim()) open = null
-      return true
+      if (f && depth === open.depth && f[2][0] === open.fence[0] && f[2].length >= open.fence.length && !f[3].trim()) {
+        open = null
+        return 'close'
+      }
+      return 'body'
     }
     if (f) {
       open = { fence: f[2], depth }
-      return true
+      return 'open'
     }
-    return false
+    return null
   })
 }
 
@@ -321,7 +353,7 @@ export function convertPage(source: string, opts: ConvertOptions): string {
 // every `<!--@include: path-->` is replaced, inside code too, a path is
 // relative to the file that holds the directive (`@/` is the docs root), a
 // `#region` or `{start,end}` suffix selects part of the file, an included .md
-// loses its front matter, and a file that cannot be read leaves the directive.
+// loses its front matter, and a missing file leaves the directive.
 function resolveIncludes(src: string, file: string, root: string, read: ConvertOptions['readInclude'], depth: number): string {
   return src.replace(/<!--\s*@include:\s*(.*?)\s*-->/g, (all, target: string) => {
     if (!target.length || !read) return all
@@ -334,8 +366,11 @@ function resolveIncludes(src: string, file: string, root: string, read: ConvertO
     let content: string
     try {
       content = read(path)
-    } catch {
-      return all
+    } catch (err) {
+      // VitePress keeps the directive when the file is missing. Any other
+      // read error must fail the build, not drop the content silently.
+      if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return all
+      throw err
     }
     if (region) {
       const lines = content.split(/\r?\n/)
@@ -385,31 +420,31 @@ function findRegion(lines: string[], name: string): { start: number; end: number
 function hasH1(text: string): boolean {
   const lines = text.split('\n')
   const code = codeLines(lines)
-  return lines.some((line, i) => !code[i] && /^# \S/.test(line))
+  return lines.some((line, i) => !code[i] && (/^ {0,3}# \S/.test(line) ||
+    (/^ {0,3}=+\s*$/.test(line) && i > 0 && !code[i - 1] && lines[i - 1].trim() !== '')))
 }
 
 function convertLines(lines: string[], opts: ConvertOptions): string[] {
   const out: string[] = []
   // Open containers: each either quotes its body or is dropped (code-group).
   const containers: { quote: boolean; codeGroup: boolean }[] = []
-  let fence: string | null = null
+  const code = codeKinds(lines)
   let quoteDepth = 0
   const push = (line: string) => out.push(quoteDepth ? (line ? '> '.repeat(quoteDepth) + line : '>'.repeat(quoteDepth)) : line)
 
   for (let i = 0; i < lines.length; i++) {
     let line = lines[i]
 
-    const f = FENCE.exec(line)
-    if (fence) {
-      if (f && f[2][0] === fence[0] && f[2].length >= fence.length && !f[3].trim()) fence = null
+    // Code, quoted or not, is copied as is.
+    if (code[i] === 'body' || code[i] === 'close') {
       push(line)
       continue
     }
-    if (f) {
-      fence = f[2]
+    if (code[i] === 'open') {
       // Code-group tab: ```json [Deploy a service] -> a bold label, then the block.
-      const label = /^(\S*)\s*\[([^\]]+)\]\s*$/.exec(f[3].trim())
-      if (label) {
+      const f = FENCE.exec(line)
+      const label = f && /^(\S*)\s*\[([^\]]+)\]\s*$/.exec(f[3].trim())
+      if (f && label) {
         push(`**${label[2]}**`)
         push('')
         line = `${f[1]}${f[2]}${label[1]}`
@@ -443,9 +478,14 @@ function convertLines(lines: string[], opts: ConvertOptions): string[] {
     }
 
     // <script setup> / <style> blocks are page code, not content.
-    if (/^\s*<(script|style)\b/i.test(line)) {
-      const tag = /^\s*<(script|style)/i.exec(line)![1].toLowerCase()
-      while (i < lines.length && !new RegExp(`</${tag}>`, 'i').test(lines[i])) i++
+    // VitePress only takes them unindented; an indented one is an example.
+    const block = /^<(script|style)\b/i.exec(line)
+    if (block) {
+      const close = new RegExp(`</${block[1]}>`, 'i')
+      let j = i
+      while (j < lines.length && !close.test(lines[j])) j++
+      if (j === lines.length) throw new Error(`<${block[1]}> without </${block[1]}>`)
+      i = j
       continue
     }
 
@@ -472,16 +512,51 @@ function convertLines(lines: string[], opts: ConvertOptions): string[] {
     line = line.replace(/^(#{1,6} .*?)\s+\{#[\w-]+\}\s*$/, '$1')
     // Inline <code v-pre>...</code> and friends -> backticks, outside code spans.
     line = outsideCodeSpans(line, (t) =>
-      t.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/g, (_a, inner: string) => '`' + decodeEntities(inner) + '`'))
+      t.replace(/<code\b[^>]*>([\s\S]*?)<\/code>/g, (_a, inner: string) => codeSpan(decodeEntities(inner))))
     push(line)
   }
   if (containers.length) throw new Error('unclosed ::: container')
   return out
 }
 
-/** Applies `fn` to the parts of a line that are not inline code spans. */
-function outsideCodeSpans(line: string, fn: (text: string) => string): string {
-  return line.split(/(`+[^`]*?`+)/).map((part, i) => (i % 2 ? part : fn(part))).join('')
+/**
+ * Applies `fn` to the parts of a line that are not inline code spans. As in
+ * CommonMark, a span closes only at a backtick run of the same length.
+ */
+export function outsideCodeSpans(line: string, fn: (text: string) => string): string {
+  let out = ''
+  let text = ''
+  let i = 0
+  while (i < line.length) {
+    if (line[i] !== '`') {
+      text += line[i++]
+      continue
+    }
+    let n = 0
+    while (line[i + n] === '`') n++
+    const run = '`'.repeat(n)
+    // The closing run: exactly n backticks, not part of a longer run.
+    let j = i + n
+    let close = -1
+    while ((j = line.indexOf(run, j)) !== -1) {
+      let m = 0
+      while (line[j + m] === '`') m++
+      if (m === n && line[j - 1] !== '`') {
+        close = j
+        break
+      }
+      j += m
+    }
+    if (close === -1) {
+      text += run
+      i += n
+      continue
+    }
+    out += fn(text) + line.slice(i, close + n)
+    text = ''
+    i = close + n
+  }
+  return out + fn(text)
 }
 
 // ---------------------------------------------------------------------------
@@ -494,7 +569,7 @@ export function checkCopy(copy: string): string[] {
   if (!AGENT_BLOCK_RE.test(copy)) problems.push('agent block does not match the strip regex')
   const body = copy.replace(AGENT_BLOCK_RE, '')
   if (body.startsWith('---')) problems.push('body starts with front matter')
-  if (!/^# \S/.test(body)) problems.push('body does not start with a # heading')
+  if (!/^# \S/.test(body) && !/^[^\n]*\S[^\n]*\n=+[ \t]*(\n|$)/.test(body)) problems.push('body does not start with a level-1 heading')
   const prose = stripCode(body)
   if (/^\s*:::/m.test(prose)) problems.push('leftover ::: container')
   if (/<script\b/i.test(prose)) problems.push('leftover <script>')
@@ -522,9 +597,13 @@ export function verifyDist(distDir: string): string[] {
   const sitemap = join(distDir, 'sitemap.xml')
   if (existsSync(sitemap)) {
     const xml = readFileSync(sitemap, 'utf8')
-    const locs = [...xml.matchAll(/<url>\s*<loc>([^<]+)<\/loc>[^]*?<\/url>/g)].map((m) => m[1])
-    if (!/<\/urlset>\s*$/.test(xml)) problems.push('sitemap.xml is truncated: no closing </urlset>')
-    if ((xml.match(/<url>/g) ?? []).length !== locs.length) problems.push('sitemap.xml has an incomplete <url> entry')
+    // Every <url> must be exactly <loc> plus optional simple fields; whatever
+    // is left between <urlset> and </urlset> after removing them is malformed.
+    const entry = /<url>\s*<loc>([^<]+)<\/loc>(?:\s*<(lastmod|changefreq|priority)>[^<]*<\/\2>)*\s*<\/url>/g
+    const locs = [...xml.matchAll(entry)].map((m) => m[1])
+    const body = /<urlset\b[^>]*>([^]*)<\/urlset>\s*$/.exec(xml)
+    if (!body) problems.push('sitemap.xml is truncated: no closing </urlset>')
+    else if (body[1].replace(entry, '').trim()) problems.push('sitemap.xml has a malformed <url> entry')
     if (locs.length !== pages.length) problems.push(`sitemap.xml lists ${locs.length} pages, the build has ${pages.length}`)
     for (const loc of locs) {
       const md = markdownPathForUrl(loc)

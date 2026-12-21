@@ -48,11 +48,11 @@ describe('agent block', () => {
 
   test('matches the strip regex readers use, and nothing past the blank line', () => {
     const copy = AGENT_BLOCK + '\n# Title\n'
-    // The regex as the spec writes it, and our equivalent without backtracking.
-    for (const re of [/^---\nagent:\n(?:[ \t]+[^\n]*\n)+---\n\n*/, AGENT_BLOCK_RE]) {
+    // The regex as the spec writes it, and ours (which also eats blank lines).
+    for (const re of [/^---\nagent:\n(?:[ \t][^\n]*\n)+---\n/, AGENT_BLOCK_RE]) {
       const m = re.exec(copy)
       expect(m?.index).toBe(0)
-      expect(copy.slice(m![0].length)).toBe('# Title\n')
+      expect(copy.slice(m![0].length).replace(/^\n/, '')).toBe('# Title\n')
     }
   })
 
@@ -135,7 +135,7 @@ describe('convertPage', () => {
       file: '/docs/guides/page.md',
       root: '/docs',
       readInclude: (abs) => {
-        if (!(abs in files)) throw new Error(`read ${abs}`)
+        if (!(abs in files)) throw Object.assign(new Error(`read ${abs}`), { code: 'ENOENT' })
         return files[abs]
       },
     })
@@ -145,7 +145,7 @@ describe('convertPage', () => {
   test('handles @include the way VitePress does: anywhere, @/ root, ranges, missing files kept', () => {
     const files: Record<string, string> = { '/docs/snip.sh': 'one\ntwo\nthree\n', '/docs/x.md': 'X.' }
     const read = (abs: string) => {
-      if (!(abs in files)) throw new Error(`read ${abs}`)
+      if (!(abs in files)) throw Object.assign(new Error(`read ${abs}`), { code: 'ENOENT' })
       return files[abs]
     }
     const src = '# T\n\n```sh\n<!--@include: @/snip.sh{2,3}-->\n```\n\n    <!--@include: ./missing.md-->\n\nSee <!--@include: ../x.md-->\n'
@@ -156,6 +156,41 @@ describe('convertPage', () => {
   test('a quoted fence line inside plain code does not close it', () => {
     const src = '# T\n\n````md\n> ```\n\n\n\nkept\n````\n'
     expect(convertPage(src, { renderComponent: stub })).toBe(src)
+  })
+
+  test('a read error other than a missing file fails', () => {
+    const read = () => { throw Object.assign(new Error('EIO'), { code: 'EIO' }) }
+    expect(() => convertPage('# T\n\n<!--@include: ./x.md-->\n', { renderComponent: stub, file: '/d/p.md', readInclude: read })).toThrow('EIO')
+  })
+
+  test('an indented <script> is an example, an unclosed top-level one fails', () => {
+    const src = '# T\n\n    <script>\n\nAfter.\n'
+    expect(convertPage(src, { renderComponent: stub })).toBe(src)
+    expect(() => convertPage('# T\n\n<script setup>\nx\n', { renderComponent: stub })).toThrow('without </script>')
+  })
+
+  test('quoted fences in the source are code too', () => {
+    const src = '# T\n\n> ```html\n> <code>foo</code>\n> ```\n'
+    expect(convertPage(src, { renderComponent: stub })).toBe(src)
+  })
+
+  test('code spans close only on a run of the same length', () => {
+    const src = '# T\n\nWrite ``a ` <code>foo</code> ` b``.\n'
+    expect(convertPage(src, { renderComponent: stub })).toBe(src)
+  })
+
+  test('a Setext H1 counts as the page heading', () => {
+    const out = convertPage('Title\n=====\n\nText\n', { renderComponent: stub })
+    expect(out).toBe('Title\n=====\n\nText\n')
+    expect(checkCopy(AGENT_BLOCK + '\n' + out)).toEqual([])
+  })
+
+  test('HTML is converted safely: links, code delimiters, escaped text', () => {
+    const src = '<div>\n<p>A <a href="javascript:alert(1)">bad</a>, <a href="//evil.example/x">proto</a>, ' +
+      '<a href="/ok">ok</a>, <a href="mailto:a@b.c">mail</a>; <code>a`b</code> and 1 &lt; 2 *x*</p>\n' +
+      '<pre>```\ninner\n```</pre>\n</div>\n'
+    expect(convertPage('# T\n\n' + src, { renderComponent: stub })).toBe(
+      '# T\n\nA bad, proto, [ok](/ok), [mail](mailto:a@b.c); ``a`b`` and 1 \\< 2 \\*x\\*\n\n````\n```\ninner\n```\n````\n')
   })
 
   test('HTML inside inline code stays literal', () => {
@@ -231,9 +266,11 @@ test('generate writes a copy for every built page and verifyDist checks them', a
   write(dist, 'sitemap.xml', sitemap.slice(0, sitemap.indexOf('/mcp/connecting') + 5))
   expect(verifyDist(dist)).toEqual([
     'sitemap.xml is truncated: no closing </urlset>',
-    'sitemap.xml has an incomplete <url> entry',
     'sitemap.xml lists 1 pages, the build has 3',
   ])
+  // An entry with junk inside.
+  write(dist, 'sitemap.xml', sitemap.replace('</loc></url><url><loc>https://docs.mctl.ai/api/', '</loc><broken></url><url><loc>https://docs.mctl.ai/api/'))
+  expect(verifyDist(dist)).toEqual(['sitemap.xml has a malformed <url> entry', 'sitemap.xml lists 2 pages, the build has 3'])
   write(dist, 'sitemap.xml', sitemap)
 
   rmSync(join(dist, 'api/index.md'))
