@@ -153,10 +153,14 @@ function hiddenProblem(n: El): string | null {
 }
 
 const BLOCK_IN_CELL = new Set(['pre', 'ul', 'ol', 'blockquote', 'p', 'div', 'table', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
-const ALLOWED_ROLES: Record<string, (n: El, tabIds: Set<string>) => boolean> = {
+type Tabs = { tabIds: Set<string>; labelled: Set<string> }
+// A tab's text is published only as the label of its panel, so a tab with
+// no panel naming it, or a panel with no such tab, fails.
+const ALLOWED_ROLES: Record<string, (n: El, tabs: Tabs) => boolean> = {
   tablist: (n) => n.tagName === 'div',
-  tab: (n) => n.tagName === 'button' && /^mcp-tab-[\w-]+$/.test(attrs(n).id ?? '') && attrs(n.parentNode!).role === 'tablist',
-  tabpanel: (n, tabIds) => n.tagName === 'div' && tabIds.has(attrs(n)['aria-labelledby'] ?? ''),
+  tab: (n, { labelled }) => n.tagName === 'button' && /^mcp-tab-[\w-]+$/.test(attrs(n).id ?? '') &&
+    attrs(n.parentNode!).role === 'tablist' && labelled.has(attrs(n).id ?? ''),
+  tabpanel: (n, { tabIds }) => n.tagName === 'div' && tabIds.has(attrs(n)['aria-labelledby'] ?? ''),
 }
 
 /**
@@ -170,7 +174,10 @@ export function checkSupported(root: El): string[] {
     add(styleProblem(n))
     add(hiddenProblem(n))
   }
-  const tabIds = new Set([...findAll(root, (n) => attrs(n).role === 'tab')].map((n) => attrs(n).id ?? ''))
+  const tabs: Tabs = {
+    tabIds: new Set([...findAll(root, (n) => attrs(n).role === 'tab')].map((n) => attrs(n).id ?? '')),
+    labelled: new Set([...findAll(root, (n) => attrs(n).role === 'tabpanel')].map((n) => attrs(n)['aria-labelledby'] ?? '')),
+  }
   const inside = (n: El, test: (m: El) => boolean) => {
     for (let m = n.parentNode; m && m !== root.parentNode; m = m.parentNode) if (m.tagName && test(m)) return true
     return false
@@ -181,7 +188,7 @@ export function checkSupported(root: El): string[] {
     add(styleProblem(n))
     add(hiddenProblem(n))
     if (!SUPPORTED_TAGS.has(t)) add(`unsupported element: <${t}>`)
-    if (a.role && !ALLOWED_ROLES[a.role]?.(n, tabIds)) add(`unsupported role="${a.role}" on <${t}>`)
+    if (a.role && !ALLOWED_ROLES[a.role]?.(n, tabs)) add(`unsupported role="${a.role}" on <${t}>`)
     // Buttons are dropped, so only the ones whose text means nothing in a
     // copy pass: a code block's copy button, McpSetup's copy buttons (text
     // "copy") and its tab buttons, whose text labels the panels.
@@ -196,9 +203,11 @@ export function checkSupported(root: El): string[] {
     if (classes(n).includes('lang') && !(t === 'span' && highlighted(n.parentNode!))) {
       add(`unsupported class="lang" on <${t}> outside a highlighted block`)
     }
+    // A permalink holds no text (VitePress writes a zero-width space).
     if (classes(n).includes('header-anchor') &&
-      !(t === 'a' && /^h[1-6]$/.test(n.parentNode?.tagName ?? '') && (a.href ?? '').startsWith('#'))) {
-      add(`unsupported class="header-anchor" on <${t}> outside a heading permalink`)
+      !(t === 'a' && /^h[1-6]$/.test(n.parentNode?.tagName ?? '') && (a.href ?? '').startsWith('#') &&
+        !textOf(n).split('\u200b').join('').trim())) {
+      add(`unsupported class="header-anchor" on <${t}> outside an empty heading permalink`)
     }
     if (t === 'br') {
       if (inside(n, (m) => /^h[1-6]$/.test(m.tagName!))) add('line break inside a heading')
@@ -361,10 +370,12 @@ function clean(node: El, ctx: Context, inCode = false): void {
 function service(): TurndownService {
   const td = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-',
     emDelimiter: '*', hr: '---' })
-  // turndown leaves `<` alone; escape it so text such as "<team>" never reads
-  // as an HTML tag. turndown's own escape already handles backslashes.
+  // turndown leaves `<` and `&` alone; escape them (CommonMark backslash
+  // escapes) so text such as "<team>" never reads as an HTML tag and
+  // "&lt;" never reads as an entity. turndown's own escape already
+  // handles backslashes.
   const escape = td.escape.bind(td)
-  td.escape = (text: string) => escape(text).split('<').join('\\<')
+  td.escape = (text: string) => escape(text).split('<').join('\\<').split('&').join('\\&')
   // Tables keep their columns, one line per cell (checkSupported() allows
   // only inline content without "|" in cells).
   td.use(tables)
