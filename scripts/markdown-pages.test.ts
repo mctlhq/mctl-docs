@@ -138,6 +138,10 @@ describe('htmlToMarkdown', () => {
     expect(out).toBe('# T\n\n```mermaid\nflowchart LR\n  a --> b\n```\n')
     expect(() => md('<h1>T</h1><div class="mermaid-diagram" data-mermaid="%E0%A4%A"></div>'))
       .toThrow('mermaid diagram with a malformed data-mermaid attribute')
+    const problems = (content: string) => htmlToMarkdown(doc(content), PAGE).problems
+    const message = ['unsupported mermaid diagram: an empty <div> with a data-mermaid source']
+    expect(problems('<div class="mermaid-diagram"></div>')).toEqual(message)
+    expect(problems('<div class="mermaid-diagram" data-mermaid="a"><p>b</p></div>')).toEqual(message)
   })
 
   test('McpSetup tab panels get the label of the tab that names them; its config samples are code', () => {
@@ -258,12 +262,17 @@ describe('unsupported markup fails', () => {
 
   test('tables with merged cells, block content or "|" in a cell, or no header row', () => {
     const table = (head: string, body: string) => `<table><thead><tr>${head}</tr></thead><tbody><tr>${body}</tr></tbody></table>`
-    expect(problems(table('<th colspan="2">Both</th>', '<td>a</td><td>b</td>'))).toEqual(['unsupported table: merged cells'])
+    expect(problems(table('<th colspan="2">Both</th>', '<td>a</td><td>b</td>'))).toEqual([
+      'unsupported table: merged cells',
+      'unsupported table: rows with different cell counts',
+    ])
     expect(problems(table('<th>Steps</th>', '<td><ul><li>Install</li></ul></td>'))).toEqual(['unsupported table: block content in a cell'])
     expect(problems(table('<th>Cmd</th>', '<td><div class="language-sh"><pre><code>echo</code></pre></div></td>')))
       .toEqual(['unsupported table: block content in a cell'])
     expect(problems(table('<th>Q</th>', '<td><blockquote>q</blockquote></td>'))).toEqual(['unsupported table: block content in a cell'])
     expect(problems(table('<th>Or</th>', '<td>a | <code>x|y</code></td>'))).toEqual(['unsupported table: "|" in a cell'])
+    expect(problems(table('<th>L</th>', '<td><a href="/a|b">Link</a></td>'))).toEqual(['unsupported table: "|" in a cell'])
+    expect(problems(table('<th>A</th>', '<td>a</td><td>extra</td>'))).toEqual(['unsupported table: rows with different cell counts'])
     expect(problems('<table><tbody><tr><td>a</td></tr></tbody></table>')).toEqual(['unsupported table: no header row'])
   })
 
@@ -291,8 +300,12 @@ describe('unsupported markup fails', () => {
     const group = (labels: string, blocks: string) =>
       `<div class="vp-code-group"><div class="tabs">${labels}</div><div class="blocks">${blocks}</div></div>`
     const block = '<div class="language-sh"><pre><code>x</code></pre></div>'
-    expect(problems(group('<label>A</label><label>B</label>', block))).toEqual(['unsupported code group: one label per highlighted block'])
-    expect(problems(group('<label>A</label>', '<div><p>note</p></div>'))).toEqual(['unsupported code group: one label per highlighted block'])
+    const message = ['unsupported code group: only tabs and blocks, one label per highlighted block']
+    expect(problems(group('<label>A</label><label>B</label>', block))).toEqual(message)
+    expect(problems(group('<label>A</label>', '<div><p>note</p></div>'))).toEqual(message)
+    expect(problems(group('<label>A</label>', block).replace('</div></div>', '</div><p>Warning</p></div>'))).toEqual(message)
+    expect(problems(group('<label>A</label>', block).replace('<div class="blocks">', 'Warning<div class="blocks">'))).toEqual(message)
+    expect(problems(group('<label>A</label><p>Warning</p>', block))).toEqual(message)
   })
 
   test('generate fails the build with the message', () => {

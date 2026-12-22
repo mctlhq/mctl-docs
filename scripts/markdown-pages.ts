@@ -215,21 +215,35 @@ export function checkSupported(root: El): string[] {
           (k.tagName === 'span' && classes(k).includes('lang')))
       if (!ok) add('unsupported highlighted block: one <pre> plus copy button and language badge')
     }
+    // A code group is exactly <div class="tabs"> (radio + label pairs) and
+    // <div class="blocks"> (highlighted blocks), with nothing else in them.
     if (classes(n).includes('vp-code-group')) {
-      const tabs = find(n, (m) => classes(m).includes('tabs'))
-      const blocks = find(n, (m) => classes(m).includes('blocks'))
-      const labels = tabs ? elements(tabs).filter((m) => m.tagName === 'label') : []
-      const items = blocks ? elements(blocks) : []
-      if (!labels.length || labels.length !== items.length || !items.every(highlighted)) {
-        add('unsupported code group: one label per highlighted block')
+      const [tabs, blocks, ...rest] = elements(n)
+      const shaped = !rest.length && tabs && blocks && classes(tabs).includes('tabs') && classes(blocks).includes('blocks') &&
+        [n, tabs, blocks].every((m) => (m.childNodes ?? []).every((c) => c.tagName || !(c.value ?? '').trim()))
+      const labels = shaped ? elements(tabs).filter((m) => m.tagName === 'label') : []
+      const items = shaped ? elements(blocks) : []
+      if (!shaped || !labels.length || labels.length !== items.length || !items.every(highlighted) ||
+        !elements(tabs).every((m) => m.tagName === 'label' || m.tagName === 'input')) {
+        add('unsupported code group: only tabs and blocks, one label per highlighted block')
       }
+    }
+    // A diagram is an empty <div> with its source in data-mermaid.
+    if (classes(n).includes('mermaid-diagram') && (!(attrs(n)['data-mermaid'] ?? '').trim() || (n.childNodes ?? []).length)) {
+      add('unsupported mermaid diagram: an empty <div> with a data-mermaid source')
     }
     if (t === 'table') {
       if (!find(n, (m) => m.tagName === 'thead')) add('unsupported table: no header row')
       if (find(n, (m) => 'colspan' in attrs(m) || 'rowspan' in attrs(m))) add('unsupported table: merged cells')
+      // GFM drops cells past the header's count.
+      const rows = [...findAll(n, (m) => m.tagName === 'tr')].map((r) => elements(r).length)
+      if (rows.some((c) => c !== rows[0])) add('unsupported table: rows with different cell counts')
       for (const cell of findAll(n, (m) => m.tagName === 'td' || m.tagName === 'th')) {
         if (find(cell, (m) => BLOCK_IN_CELL.has(m.tagName!))) add('unsupported table: block content in a cell')
-        if (textOf(cell).includes('|')) add('unsupported table: "|" in a cell')
+        // In text or in a link destination, a | would split the cell.
+        if (textOf(cell).includes('|') || find(cell, (m) => (attrs(m).href ?? '').includes('|'))) {
+          add('unsupported table: "|" in a cell')
+        }
       }
     }
   }
@@ -360,6 +374,8 @@ export function htmlToMarkdown(html: string, pageUrl: string): { markdown: strin
   const root = find(document, (n) => classes(n).includes('vp-doc')) ?? find(document, (n) => classes(n).includes('VPPage'))
   if (!root) return { markdown: '\n', problems: ['no content container (.vp-doc or .VPPage)'] }
   const problems = checkSupported(root)
+  // rewrite() relies on the shapes checkSupported() enforces: convert nothing otherwise.
+  if (problems.length) return { markdown: '\n', problems }
   const tabs = new Map([...findAll(root, (n) => attrs(n).role === 'tab')].map((n) => [attrs(n).id ?? '', textOf(n).trim()]))
   clean(root, { pageUrl, problems, tabs })
   const markdown = service().turndown(serialize(root as never)).trim() + '\n'
