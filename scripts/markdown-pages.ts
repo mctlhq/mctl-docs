@@ -79,9 +79,9 @@ const attrs = (node: El) => Object.fromEntries((node.attrs ?? []).map((a) => [a.
 const classes = (node: El) => (attrs(node).class ?? '').split(/\s+/).filter(Boolean)
 const textNode = (value: string, parentNode: El): El => ({ nodeName: '#text', value, parentNode })
 // Text as displayed in code: a <br> is a line break, hidden parts are left out.
-// A control's own text, such as a tab button's label.
-const labelOf = (node: El): string =>
-  node.nodeName === '#text' ? node.value ?? '' : (node.childNodes ?? []).map(labelOf).join('')
+// A control's own visible text, such as a tab button's label: the control
+// itself may be a skipped element, its hidden or skipped parts are left out.
+const labelOf = (node: El): string => (node.childNodes ?? []).map(textOf).join('')
 const textOf = (node: El): string =>
   node.nodeName === '#text' ? node.value ?? ''
     : node.tagName && (hidden(node) || SKIP.has(node.tagName)) ? ''
@@ -162,12 +162,16 @@ function rewrite(child: El, parent: El, cleanChild: (el: El) => void): El[] | nu
   // element the language class turndown's fenced rule reads.
   const lang = cls.map((c) => /^language-(\S+)$/.exec(c)?.[1]).find(Boolean)
   if (lang) {
-    const code = find(child, (n) => n.tagName === 'code' && n.parentNode?.tagName === 'pre')
+    // The first code element that is visible: neither it nor anything
+    // between it and the block is hidden.
+    const visible = (code: El) => {
+      for (let n: El | null | undefined = code; n && n !== child; n = n.parentNode) if (hidden(n)) return false
+      return true
+    }
+    const codes = [...findAll(child, (n) => n.tagName === 'code' && n.parentNode?.tagName === 'pre')]
+    const code = codes.find(visible)
+    if (codes.length && !code) return []
     if (code) {
-      // The code element or anything between it and the block may be hidden.
-      for (let n: El | null | undefined = code; n && n !== child; n = n.parentNode) {
-        if (hidden(n)) return []
-      }
       return [element('pre', parent, [element('code', parent, [textOf(code)], { class: `language-${lang}` })])]
     }
   }
@@ -305,6 +309,12 @@ function service(): TurndownService {
       return (first ? '| ' : ' ') + content.replace(/\s*\n+\s*/g, ' ').split('|').join('\\|').trim() + ' |'
     },
   })
+  // A table with merged cells has no GFM form; keep it as (cleaned) HTML so
+  // no column or cell is lost.
+  td.addRule('spannedTable', {
+    filter: (node) => node.nodeName === 'TABLE' && Boolean(node.querySelector('[colspan], [rowspan]')),
+    replacement: (_content, node) => '\n\n' + (node as HTMLElement).outerHTML + '\n\n',
+  })
   // A line break inside a heading would end the ATX heading early.
   td.addRule('headingBreak', {
     filter: (node) => node.nodeName === 'BR' && /^H[1-6]$/.test(node.parentNode?.nodeName ?? ''),
@@ -335,6 +345,19 @@ export function htmlToMarkdown(html: string, pageUrl: string): { markdown: strin
 }
 
 // ---------------------------------------------------------------------------
+
+/**
+ * Whether a built page was written to the end: parse5 must have read real
+ * </body> and </html> end tags (a comment or text holding "</html>" does
+ * not count).
+ */
+export function complete(html: string): boolean {
+  const document = parse(html, { sourceCodeLocationInfo: true }) as unknown as El
+  type Located = El & { sourceCodeLocation?: { endTag?: unknown } | null }
+  const htmlEl = find(document, (n) => n.tagName === 'html') as Located | null
+  const body = find(document, (n) => n.tagName === 'body') as Located | null
+  return Boolean(htmlEl?.sourceCodeLocation?.endTag && body?.sourceCodeLocation?.endTag)
+}
 
 function walk(dir: string, base = dir): string[] {
   return readdirSync(dir, { withFileTypes: true })
@@ -370,7 +393,7 @@ export function generate(distDir: string): string[] {
     const { url, copy } = pageOf(page)
     const html = readFileSync(join(distDir, page), 'utf8')
     // parse5 repairs a cut-off file silently, so check the end first.
-    if (!/<\/html>\s*$/i.test(html)) {
+    if (!complete(html)) {
       problems.push(`${page}: truncated, no closing </html>`)
       continue
     }
@@ -415,7 +438,7 @@ export function verifyDist(distDir: string, sources?: string[]): string[] {
     // The copy must be exactly what its page converts to now: a stale,
     // edited or truncated copy fails.
     const html = readFileSync(join(distDir, page), 'utf8')
-    if (!/<\/html>\s*$/i.test(html)) problems.push(`${page}: truncated, no closing </html>`)
+    if (!complete(html)) problems.push(`${page}: truncated, no closing </html>`)
     const converted = htmlToMarkdown(html, pageOf(page).url)
     for (const l of converted.leftovers) problems.push(`${page}: leftover ${l}`)
     const expected = AGENT_BLOCK + '\n' + converted.markdown

@@ -8,6 +8,7 @@ import {
   AGENT_BLOCK_RE,
   builtPages,
   checkCopy,
+  complete,
   generate,
   htmlToMarkdown,
   linkTarget,
@@ -136,6 +137,22 @@ describe('htmlToMarkdown', () => {
     const out = md('<h1>T</h1><div class="vp-code-group"><div class="tabs"><label>A</label><label>B</label></div><div class="blocks">' +
       '<a href="javascript:alert(1)">Run</a><a href="/ok">Docs</a></div></div>')
     expect(out).toBe('# T\n\n**A**\n\nRun\n\n**B**\n\n[Docs](https://docs.mctl.ai/ok)\n')
+  })
+
+  test('a tab label leaves out hidden and skipped parts of the tab', () => {
+    const out = md('<h1>T</h1><div role="tablist"><button role="tab" id="t">Deploy<span hidden>private</span>' +
+      '<script>x</script></button></div><div role="tabpanel" aria-labelledby="t"><p>p</p></div>')
+    expect(out).toBe('# T\n\n**Deploy**\n\np\n')
+  })
+
+  test('a highlighted block with a hidden code element uses the visible one', () => {
+    const out = md('<h1>T</h1><div class="language-sh"><pre hidden><code>private</code></pre><pre><code>public</code></pre></div>')
+    expect(out).toBe('# T\n\n```sh\npublic\n```\n')
+  })
+
+  test('a table with merged cells stays HTML', () => {
+    const out = md('<h1>T</h1><table><thead><tr><th colspan="2">Both</th></tr></thead><tbody><tr><td>a</td><td>b</td></tr></tbody></table>')
+    expect(out).toBe('# T\n\n<table><thead><tr><th colspan="2">Both</th></tr></thead><tbody><tr><td>a</td><td>b</td></tr></tbody></table>\n')
   })
 
   test('a plain pre>code keeps its <br> line breaks and language', () => {
@@ -302,6 +319,12 @@ test('escaped <script> in prose is text, not leftover syntax', () => {
   const { markdown, leftovers } = htmlToMarkdown(doc('<h1>T</h1><p>Use &lt;script&gt; to load the widget</p>'), PAGE)
   expect(leftovers).toEqual([])
   expect(markdown).toBe('# T\n\nUse \\<script> to load the widget\n')
+})
+
+test('a page counts as complete only with real </body> and </html> end tags', () => {
+  expect(complete(doc('<h1>T</h1>'))).toBe(true)
+  expect(complete('<html><body><div class="vp-doc"><h1>T</h1><!-- </body></html>')).toBe(false)
+  expect(complete('<html><body><h1>T</h1></body>')).toBe(false)
 })
 
 test('a truncated page fails the build', () => {
