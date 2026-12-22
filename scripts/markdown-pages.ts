@@ -256,7 +256,10 @@ export function checkSupported(root: El): string[] {
       add('unsupported mermaid diagram: an empty <div> with a data-mermaid source')
     }
     if (t === 'table') {
-      if (!find(n, (m) => m.tagName === 'thead')) add('unsupported table: no header row')
+      // GFM has exactly one header row.
+      const head = find(n, (m) => m.tagName === 'thead')
+      if (!head) add('unsupported table: no header row')
+      else if (elements(head).length !== 1 || elements(head)[0].tagName !== 'tr') add('unsupported table: more than one header row')
       if (find(n, (m) => 'colspan' in attrs(m) || 'rowspan' in attrs(m))) add('unsupported table: merged cells')
       // GFM drops cells past the header's count.
       const rows = [...findAll(n, (m) => m.tagName === 'tr')].map((r) => elements(r).length)
@@ -280,13 +283,16 @@ const SUPPORTED_TAGS = new Set(['div', 'p', 'span', 'a', 'strong', 'em', 'code',
 
 /**
  * Resolves a link against the page and percent-encodes characters that could
- * end or break a Markdown destination. In-page `#` links keep their text only.
+ * end or break a Markdown destination; `&` is backslash-escaped (as in text)
+ * so an entity-like run such as `&copy;` is not decoded by Markdown readers. In-page `#` links keep their text only.
  * checkSupported() fails any link that is not #, site-relative (/...),
  * http(s) or mailto, so no other scheme reaches this.
  */
 export function linkTarget(href: string | undefined, pageUrl: string): string | null {
   if (!href || href.trim().startsWith('#')) return null
-  return new URL(href.trim(), pageUrl).href.replace(/[()<>\\\s]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))
+  return new URL(href.trim(), pageUrl).href
+    .replace(/[()<>\\\s]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))
+    .split('&').join('\\&')
 }
 
 /** A fenced code block for turndown: <pre><code class="language-x">. */

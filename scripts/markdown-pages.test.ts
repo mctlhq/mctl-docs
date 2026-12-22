@@ -108,6 +108,8 @@ describe('htmlToMarkdown', () => {
     const out = md('<h1>T</h1><p><a href="#s">here</a> <a href="/x (1)">root</a> ' +
       '<a href="https://example.com/y">web</a> <a href="mailto:a@b.c">mail</a></p>')
     expect(out).toBe('# T\n\nhere [root](https://docs.mctl.ai/x%20%281%29) [web](https://example.com/y) [mail](mailto:a@b.c)\n')
+    // & in a destination is escaped, so "&copy;" is not read as an entity.
+    expect(md('<h1>T</h1><p><a href="/s?q&amp;copy;=1&amp;b=2">s</a></p>')).toBe('# T\n\n[s](https://docs.mctl.ai/s?q\\&copy;=1\\&b=2)\n')
   })
 
   test('a line break in a paragraph is kept', () => {
@@ -295,6 +297,8 @@ describe('unsupported markup fails', () => {
     expect(problems(table('<th>L</th>', '<td><a href="/a|b">Link</a></td>'))).toEqual(['unsupported table: "|" in a cell'])
     expect(problems(table('<th>A</th>', '<td>a</td><td>extra</td>'))).toEqual(['unsupported table: rows with different cell counts'])
     expect(problems('<table><tbody><tr><td>a</td></tr></tbody></table>')).toEqual(['unsupported table: no header row'])
+    expect(problems('<table><thead><tr><th>A</th></tr><tr><th>B</th></tr></thead><tbody><tr><td>a</td></tr></tbody></table>'))
+      .toEqual(['unsupported table: more than one header row'])
   })
 
   test('code outside the shapes VitePress and McpSetup produce', () => {
