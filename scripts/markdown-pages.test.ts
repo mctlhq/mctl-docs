@@ -138,6 +138,16 @@ describe('htmlToMarkdown', () => {
     expect(out).toBe('# T\n\n**A**\n\nRun\n\n**B**\n\n[Docs](https://docs.mctl.ai/ok)\n')
   })
 
+  test('a plain pre>code keeps its <br> line breaks and language', () => {
+    expect(md('<h1>T</h1><pre><code class="language-sh">echo one<br>echo two</code></pre>'))
+      .toBe('# T\n\n```sh\necho one\necho two\n```\n')
+  })
+
+  test('scripts, buttons and other skipped elements stay out of code text', () => {
+    expect(md('<h1>T</h1><pre>echo one<script type="application/json">{"x":1}</script><button>copy</button></pre>'))
+      .toBe('# T\n\n```\necho one\n```\n')
+  })
+
   test('a hidden <br> in code is not a line break', () => {
     expect(md('<h1>T</h1><pre>echo one<br hidden>two</pre>')).toBe('# T\n\n```\necho onetwo\n```\n')
   })

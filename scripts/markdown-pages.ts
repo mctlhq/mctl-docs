@@ -79,9 +79,12 @@ const attrs = (node: El) => Object.fromEntries((node.attrs ?? []).map((a) => [a.
 const classes = (node: El) => (attrs(node).class ?? '').split(/\s+/).filter(Boolean)
 const textNode = (value: string, parentNode: El): El => ({ nodeName: '#text', value, parentNode })
 // Text as displayed in code: a <br> is a line break, hidden parts are left out.
+// A control's own text, such as a tab button's label.
+const labelOf = (node: El): string =>
+  node.nodeName === '#text' ? node.value ?? '' : (node.childNodes ?? []).map(labelOf).join('')
 const textOf = (node: El): string =>
   node.nodeName === '#text' ? node.value ?? ''
-    : node.tagName && hidden(node) ? ''
+    : node.tagName && (hidden(node) || SKIP.has(node.tagName)) ? ''
     : node.tagName === 'br' ? '\n'
     : (node.childNodes ?? []).map(textOf).join('')
 
@@ -168,14 +171,18 @@ function rewrite(child: El, parent: El, cleanChild: (el: El) => void): El[] | nu
       return [element('pre', parent, [element('code', parent, [textOf(code)], { class: `language-${lang}` })])]
     }
   }
-  // A bare <pre> (a component's config sample) is code too.
-  if (child.tagName === 'pre' && !find(child, (n) => n.tagName === 'code')) {
-    return [element('pre', parent, [element('code', parent, [textOf(child)])])]
+  // Any other <pre> (a component's config sample, a plain pre>code) is
+  // converted through textOf too, so <br> is a line break and hidden or
+  // skipped parts stay out. A language-x class on its code is kept.
+  if (child.tagName === 'pre') {
+    const code = (child.childNodes ?? []).find((n) => n.tagName === 'code')
+    const lang = code && classes(code).map((c) => /^language-(\S+)$/.exec(c)?.[1]).find(Boolean)
+    return [element('pre', parent, [element('code', parent, [textOf(child)], lang ? { class: `language-${lang}` } : {})])]
   }
   // Code group: each block gets its tab label on the line before it.
   if (cls.includes('vp-code-group')) {
     const tabs = find(child, (n) => classes(n).includes('tabs'))
-    const labels = (tabs?.childNodes ?? []).filter((n) => n.tagName === 'label').map((n) => textOf(n))
+    const labels = (tabs?.childNodes ?? []).filter((n) => n.tagName === 'label').map((n) => labelOf(n))
     const blocks = (find(child, (n) => classes(n).includes('blocks'))?.childNodes ?? []).filter((n) => n.tagName)
     const out: El[] = []
     blocks.forEach((b, i) => {
@@ -216,7 +223,7 @@ function tabLabels(document: El): Context['tabLabel'] {
   const byPanelId = new Map<string, string>()
   for (const tab of findAll(document, (n) => attrs(n).role === 'tab')) {
     const a = attrs(tab)
-    const text = textOf(tab).trim()
+    const text = labelOf(tab).trim()
     if (a.id) byTabId.set(a.id, text)
     if (a['aria-controls']) byPanelId.set(a['aria-controls'], text)
   }
