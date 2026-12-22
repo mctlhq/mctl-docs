@@ -169,7 +169,7 @@ describe('htmlToMarkdown', () => {
     expect(md('<h1>T</h1><p>Use &lt;team&gt; and *x*</p>')).toBe('# T\n\nUse \\<team> and \\*x\\*\n')
     // Tildes in text are not strikethrough; in code they stay as they are.
     expect(md('<h1>T</h1><p>~~enabled~~ and ~x~ <code>~/.kube</code></p>')).toBe('# T\n\n\\~\\~enabled\\~\\~ and \\~x\\~ `~/.kube`\n')
-    // "1)" at a line start is not a list item; a trailing # run does not close a heading.
+    // A trailing # run does not close a heading.
     expect(md('<h1>T</h1><p>1) Deploy</p><p>Step 1) here</p><h2>Shell prompt #</h2><h2>Use C#</h2>'))
       .toBe('# T\n\n1\\) Deploy\n\nStep 1) here\n\n## Shell prompt \\#\n\n## Use C#\n')
     // Literal entity text stays literal; & in code is not escaped.
@@ -178,6 +178,28 @@ describe('htmlToMarkdown', () => {
     const { markdown, problems } = htmlToMarkdown(doc('<h1>T</h1><p>Use &lt;script&gt; to load the widget</p>'), PAGE)
     expect(problems).toEqual([])
     expect(markdown).toBe('# T\n\nUse \\<script> to load the widget\n')
+  })
+
+  test('a block marker at the start of a line is escaped, in every kind of block and after <br>', () => {
+    // [text as written, escaped Markdown]
+    const cases: [string, string][] = [
+      ['1. Deploy', '1\\. Deploy'], ['1) Deploy', '1\\) Deploy'], ['12.', '12\\.'],
+      ['- item', '\\- item'], ['+ item', '\\+ item'], ['* item', '\\* item'],
+      ['# Title', '\\# Title'], ['## Title', '\\## Title'], ['> quote', '\\> quote'], ['| a | b |', '\\| a | b |'],
+      ['``` sh', '\\`\\`\\` sh'], ['~~~ sh', '\\~\\~\\~ sh'],
+      ['===', '\\==='], ['---', '\\---'], ['***', '\\*\\*\\*'], ['___', '\\_\\_\\_'], ['- - -', '\\- - -'],
+    ]
+    for (const [text, out] of cases) {
+      expect(md(`<p>${text}</p>`)).toBe(`${out}\n`)
+      expect(md(`<p> ${text}</p>`)).toBe(`${out}\n`)
+      expect(md(`<ul><li>${text}</li></ul>`)).toBe(`-   ${out}\n`)
+      expect(md(`<h2>${text}</h2>`)).toBe(`## ${out}\n`)
+      expect(md(`<p>x<br>${text}</p>`)).toBe(`x  \n${out}\n`)
+    }
+    // A single-character marker in its own element is still the line's first text node, and escaped.
+    expect(md('<p><span>-</span> item</p><p><em>></em> quote</p>')).toBe('\\- item\n\n*\\>* quote\n')
+    // In the middle of a line nothing is escaped.
+    expect(md('<p><code>round</code> > 3 - 1. ok</p>')).toBe('`round` > 3 - 1. ok\n')
   })
 
   test('reports an unrendered ::: container in text, not in code; literal {{ }} (v-pre) is fine', () => {
@@ -251,6 +273,26 @@ describe('unsupported markup fails', () => {
       'unsupported class="header-anchor" on <span> outside an empty heading permalink',
       'unsupported class="header-anchor" on <a> outside an empty heading permalink',
     ])
+  })
+
+  test('a block marker split across elements', () => {
+    const message = (text: string) => [`block text starts with a Markdown marker split across elements: ${text}`]
+    // [first element's text, rest]
+    const cases: [string, string][] = [
+      ['1', '. Deploy'], ['1', ') Deploy'], ['12', '.'], ['#', '# Title'], ['`', '`` sh'], ['~', '~~ sh'],
+      ['==', '='], ['--', '-'], ['*', '**'], ['__', '_'],
+    ]
+    for (const [head, rest] of cases) {
+      expect(problems(`<p><span>${head}</span>${rest}</p>`)).toEqual(message(head + rest))
+      expect(problems(`<ul><li><strong>${head}</strong>${rest}</li></ul>`)).toEqual(message(head + rest))
+      expect(problems(`<h2><span>${head}</span>${rest}</h2>`)).toEqual(message(head + rest))
+      expect(problems(`<p>x<br><span>${head}</span>${rest}</p>`)).toEqual(message(head + rest))
+      expect(problems(`<blockquote><span>${head}</span>${rest}</blockquote>`)).toEqual(message(head + rest))
+    }
+    expect(problems('<table><thead><tr><th>A</th></tr></thead><tbody><tr><td><code>1</code>. a</td></tr></tbody></table>'))
+      .toEqual(message('1. a'))
+    // A ::: line split across elements is still an unrendered container.
+    expect(problems('<p><span>:</span>:: tip</p>')).toEqual(['unrendered ::: container: ::: tip'])
   })
 
   test('attributes on lists, which turndown would drop', () => {

@@ -278,7 +278,63 @@ export function checkSupported(root: El): string[] {
       }
     }
   }
+  for (const n of [root, ...findAll(root, () => true)]) {
+    if (!LINE_BLOCKS.has(n.tagName!)) continue
+    for (const line of lines(n)) {
+      const text = line.map((t) => t.value ?? '').join('').trimStart()
+      const first = line.find((t) => (t.value ?? '').trim())
+      const marker = MARKER.exec(text)?.[0]
+      if (marker && !(first?.value ?? '').trimStart().startsWith(marker)) {
+        add(`block text starts with a Markdown marker split across elements: ${text.slice(0, 40)}`)
+      }
+      if (text.startsWith(':::') && !(first?.value ?? '').trimStart().startsWith(':::')) {
+        add(`unrendered ::: container: ${text.slice(0, 60)}`)
+      }
+    }
+  }
   return [...new Set(problems)]
+}
+
+// Block syntax a line of text can start with: an ordered or bullet list
+// item, an ATX heading, a quote, a table row, a code fence, a setext
+// underline or a thematic break. Each alternative consumes at least one
+// fixed character per step, so the regex does not backtrack badly.
+const MARKER = /^(?:\d{1,9}[.)](?=\s|$)|[-+*](?=\s|$)|#{1,6}(?=\s|$)|>|\||`{3}|~{3}|=+[ \t]*$|(?:[-*_][ \t]*){3,}$)/
+// Elements whose inline content starts a Markdown line.
+const LINE_BLOCKS = new Set(['p', 'li', 'td', 'th', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'div', 'article', 'label'])
+const BLOCKS = new Set([...LINE_BLOCKS, 'ul', 'ol', 'pre', 'table', 'thead', 'tbody', 'tr', 'hr'])
+
+/**
+ * The lines an element's own inline content makes: runs of text nodes
+ * (inside inline elements, code included) up to a <br> or a block element,
+ * which starts a line of its own. Dropped controls and chrome are left out.
+ */
+function lines(block: El): El[][] {
+  const out: El[][] = [[]]
+  const walk = (n: El) => {
+    for (const c of n.childNodes ?? []) {
+      if (c.nodeName === '#text') out[out.length - 1].push(c)
+      else if (!c.tagName || SKIP.has(c.tagName) || classes(c).some((x) => SKIP_CLASS.includes(x))) continue
+      else if (c.tagName === 'br' || BLOCKS.has(c.tagName)) out.push([])
+      else walk(c)
+    }
+  }
+  walk(block)
+  return out
+}
+
+/**
+ * Escapes a block marker at the start of a text node: a backslash before
+ * the marker's punctuation. turndown has already removed the whitespace a
+ * line starts with, so a node that still starts with whitespace is in the
+ * middle of a line and left alone. checkSupported() fails a line whose
+ * marker spans several text nodes, so the line's first node holds it.
+ */
+function leadingMarker(text: string): string {
+  const marker = MARKER.exec(text)?.[0]
+  if (!marker) return text
+  const at = /^\d/.test(marker) ? marker.search(/[.)]/) : 0
+  return text.slice(0, at) + '\\' + text.slice(at)
 }
 
 // Elements the 34 built pages contain inside their content.
@@ -394,12 +450,15 @@ function service(): TurndownService {
   // escapes) so text such as "<team>" never reads as an HTML tag, "&lt;"
   // never as an entity and "~x~" never as GFM strikethrough. turndown's own
   // escape already handles backslashes.
-  // Also "1)" at the start of a line (turndown escapes only "1."), and a
-  // run of # after a space at the end of text, which would close an ATX
-  // heading.
+  // Also any block marker turndown leaves at the start of the text (see
+  // MARKER), and a run of # after a space at the end of text, which would
+  // close an ATX heading.
   const escape = td.escape.bind(td)
-  td.escape = (text: string) => closingHashes(escape(text).split('<').join('\\<').split('&').join('\\&').split('~').join('\\~')
-    .replace(/^(\d+)\)/gm, '$1\\)'))
+  td.escape = (text: string) =>
+    // turndown escapes a leading ~~~ itself; undo that so every ~ gets
+    // exactly one backslash.
+    closingHashes(leadingMarker(escape(text).replace(/^\\~~~/, '~~~')
+      .split('<').join('\\<').split('&').join('\\&').split('~').join('\\~')))
   // Tables keep their columns, one line per cell (checkSupported() allows
   // only inline content without "|" in cells).
   td.use(tables)
