@@ -378,6 +378,15 @@ function clean(node: El, ctx: Context, inCode = false): void {
   }
 }
 
+/** Escapes a trailing run of # that follows a space (or starts the text). */
+function closingHashes(text: string): string {
+  const end = text.trimEnd()
+  let i = end.length
+  while (i > 0 && end[i - 1] === '#') i--
+  if (i === end.length || (i > 0 && !/\s/.test(end[i - 1]))) return text
+  return end.slice(0, i) + '\\#'.repeat(end.length - i) + text.slice(end.length)
+}
+
 function service(): TurndownService {
   const td = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-',
     emDelimiter: '*', hr: '---' })
@@ -385,8 +394,12 @@ function service(): TurndownService {
   // escapes) so text such as "<team>" never reads as an HTML tag, "&lt;"
   // never as an entity and "~x~" never as GFM strikethrough. turndown's own
   // escape already handles backslashes.
+  // Also "1)" at the start of a line (turndown escapes only "1."), and a
+  // run of # after a space at the end of text, which would close an ATX
+  // heading.
   const escape = td.escape.bind(td)
-  td.escape = (text: string) => escape(text).split('<').join('\\<').split('&').join('\\&').split('~').join('\\~')
+  td.escape = (text: string) => closingHashes(escape(text).split('<').join('\\<').split('&').join('\\&').split('~').join('\\~')
+    .replace(/^(\d+)\)/gm, '$1\\)'))
   // Tables keep their columns, one line per cell (checkSupported() allows
   // only inline content without "|" in cells).
   td.use(tables)

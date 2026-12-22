@@ -169,6 +169,9 @@ describe('htmlToMarkdown', () => {
     expect(md('<h1>T</h1><p>Use &lt;team&gt; and *x*</p>')).toBe('# T\n\nUse \\<team> and \\*x\\*\n')
     // Tildes in text are not strikethrough; in code they stay as they are.
     expect(md('<h1>T</h1><p>~~enabled~~ and ~x~ <code>~/.kube</code></p>')).toBe('# T\n\n\\~\\~enabled\\~\\~ and \\~x\\~ `~/.kube`\n')
+    // "1)" at a line start is not a list item; a trailing # run does not close a heading.
+    expect(md('<h1>T</h1><p>1) Deploy</p><p>Step 1) here</p><h2>Shell prompt #</h2><h2>Use C#</h2>'))
+      .toBe('# T\n\n1\\) Deploy\n\nStep 1) here\n\n## Shell prompt \\#\n\n## Use C#\n')
     // Literal entity text stays literal; & in code is not escaped.
     expect(md('<h1>T</h1><p>Write &amp;lt;team&amp;gt; &amp; more <code>a &amp;&amp; b</code></p>'))
       .toBe('# T\n\nWrite \\&lt;team\\&gt; \\& more `a && b`\n')
