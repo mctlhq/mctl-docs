@@ -25,6 +25,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { parse, serialize } from 'parse5'
 import TurndownService from 'turndown'
+import { tables } from 'turndown-plugin-gfm'
 
 export const ORIGIN = 'https://docs.mctl.ai'
 
@@ -73,8 +74,6 @@ const SKIP = new Set(['script', 'style', 'template', 'noscript', 'svg', 'canvas'
 // Chrome with no meaning outside the browser: heading permalinks, the code
 // block language badge and copy button.
 const SKIP_CLASS = ['header-anchor', 'lang', 'copy']
-const INLINE = new Set(['a', 'abbr', 'b', 'bdi', 'cite', 'code', 'em', 'i', 'kbd', 'mark', 'q', 's',
-  'small', 'span', 'strong', 'sub', 'sup', 'time', 'u', 'var'])
 
 const attrs = (node: El) => Object.fromEntries((node.attrs ?? []).map((a) => [a.name, a.value]))
 const classes = (node: El) => (attrs(node).class ?? '').split(/\s+/).filter(Boolean)
@@ -174,7 +173,7 @@ function rewrite(child: El, parent: El): El[] | null {
 }
 
 /** Cleans the tree in place, before any Markdown is written. */
-function clean(node: El, pageUrl: string, leftovers: string[]): void {
+function clean(node: El, pageUrl: string, leftovers: string[], inCode = false): void {
   const out: El[] = []
   let tabLabels: string[] = []
   for (const child of node.childNodes ?? []) {
@@ -194,7 +193,7 @@ function clean(node: El, pageUrl: string, leftovers: string[]): void {
       out.push(...rewritten)
       continue
     }
-    clean(child, pageUrl, leftovers)
+    clean(child, pageUrl, leftovers, inCode || ['pre', 'code'].includes(child.tagName))
     if (tabLabels.length) out.push(label(tabLabels.shift()!, node))
     if (child.tagName === 'a') {
       const target = linkTarget(attrs(child).href, pageUrl)
@@ -206,14 +205,9 @@ function clean(node: El, pageUrl: string, leftovers: string[]): void {
     }
     out.push(child)
   }
-  // Two inline elements side by side (a label and its value, two links) read
-  // as separate words in the browser through CSS; keep a space between them.
-  node.childNodes = out.flatMap((child, i) => {
-    const next = out[i + 1]
-    return INLINE.has(child.tagName ?? '') && INLINE.has(next?.tagName ?? '') ? [child, textNode(' ', node)] : [child]
-  })
+  node.childNodes = out
   // VitePress syntax that reached the page as text was not rendered.
-  if (!['pre', 'code'].includes(node.tagName ?? '')) {
+  if (!inCode) {
     for (const c of node.childNodes) {
       if (c.nodeName !== '#text') continue
       const t = c.value ?? ''
@@ -232,6 +226,16 @@ function service(): TurndownService {
   // as an HTML tag.
   const escape = td.escape.bind(td)
   td.escape = (text: string) => escape(text).replace(/</g, '\\<')
+  // Tables keep their columns. A cell is one line, and a `|` in it, code
+  // included, is escaped so it does not split the cell.
+  td.use(tables)
+  td.addRule('tableCell', {
+    filter: ['th', 'td'],
+    replacement: (content, node) => {
+      const first = node.parentNode?.firstElementChild === node
+      return (first ? '| ' : ' ') + content.replace(/\s*\n+\s*/g, ' ').replace(/\|/g, '\\|').trim() + ' |'
+    },
+  })
   // A line break inside a heading would end the ATX heading early.
   td.addRule('headingBreak', {
     filter: (node) => node.nodeName === 'BR' && /^H[1-6]$/.test(node.parentNode?.nodeName ?? ''),
@@ -273,6 +277,7 @@ function walk(dir: string, base = dir): string[] {
  */
 export function builtPages(distDir: string): string[] {
   const pages = walk(distDir).filter((p) => p.endsWith('.html') && p !== '404.html')
+  if (!pages.includes('index.html')) throw new Error(`${distDir} has no index.html: not a complete build`)
   const set = new Set(pages)
   for (const p of pages) {
     const dirIndex = p.replace(/\.html$/, '/index.html')

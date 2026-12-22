@@ -81,6 +81,7 @@ describe('URL scheme', () => {
 
   test('a build with both x.html and x/index.html fails', () => {
     const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
+    write(dist, 'index.html', doc('<h1>Home</h1>'))
     write(dist, 'guide.html', doc('<h1>A</h1>'))
     write(dist, 'guide/index.html', doc('<h1>B</h1>'))
     expect(() => builtPages(dist)).toThrow(/share the URL https:\/\/docs\.mctl\.ai\/guide\//)
@@ -136,12 +137,23 @@ describe('htmlToMarkdown', () => {
     expect(out).toBe('# T\n\n**Cursor**\n\nAdd to `mcp.json`\n\n```\n{"url": 1}\n```\n\n**Other**\n\nPlain\n')
   })
 
+  test('tables keep their columns; a | in a cell is escaped', () => {
+    const out = md('<h1>T</h1><table><thead><tr><th>Required</th><th>Optional</th></tr></thead>' +
+      '<tbody><tr><td><code>token</code></td><td>a<br>b | <code>x|y</code></td></tr></tbody></table>')
+    expect(out).toBe('# T\n\n| Required | Optional |\n| --- | --- |\n| `token` | a b \\| `x\\|y` |\n')
+  })
+
+  test('adjacent inline elements stay together', () => {
+    expect(md('<h1>T</h1><p><code>mctl</code><strong>-api</strong></p>')).toBe('# T\n\n`mctl`**\\-api**\n')
+  })
+
   test('escapes Markdown and < in text', () => {
     expect(md('<h1>T</h1><p>Use &lt;team&gt; and *x*</p>')).toBe('# T\n\nUse \\<team> and \\*x\\*\n')
   })
 
   test('reports VitePress syntax that reached the page as text, not inside code', () => {
-    const { leftovers } = htmlToMarkdown(doc('<h1>T</h1><p>::: tip</p><p>Hi {{ name }}</p><pre><code>{{ ok }}</code></pre>'), PAGE)
+    const { leftovers } = htmlToMarkdown(doc('<h1>T</h1><p>::: tip</p><p>Hi {{ name }}</p><pre><code>{{ ok }}</code></pre>' +
+      '<p><code><span>{{ also ok }}</span></code></p>'), PAGE)
     expect(leftovers).toEqual(['::: container: ::: tip', '{{ }} interpolation: Hi {{ name }}'])
   })
 })
@@ -170,8 +182,15 @@ test('generate writes a copy for every built page and verifyDist checks them', (
   expect(verifyDist(dist)).toEqual(['api/index.html: no Markdown copy at /api/index.md', '/stray.md: no page for this copy'])
 })
 
+test('a build without the home page fails instead of writing nothing', () => {
+  const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
+  write(dist, '404.html', '<p>404</p>')
+  expect(() => generate(dist)).toThrow('no index.html')
+})
+
 test('generate fails on VitePress syntax left in a page', () => {
   const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
+  write(dist, 'index.html', doc('<h1>Home</h1>'))
   write(dist, 'a.html', doc('<h1>A</h1><p>Hi {{ name }}</p>'))
   expect(() => generate(dist)).toThrow('a.html: leftover {{ }} interpolation')
 })
