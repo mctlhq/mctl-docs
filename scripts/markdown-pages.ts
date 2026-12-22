@@ -305,6 +305,16 @@ export function checkSupported(root: El): string[] {
       if (text.startsWith(':::') && !(first?.value ?? '').trimStart().startsWith(':::')) {
         add(`unrendered ::: container: ${text.slice(0, 60)}`)
       }
+      // Two inline code elements with nothing between them would be written
+      // as `a``b`, one code span.
+      const codeOf = (t: El) => {
+        for (let m = t.parentNode; m && m !== n; m = m.parentNode) if (m.tagName === 'code') return m
+        return null
+      }
+      for (let i = 1; i < line.length; i++) {
+        const [a, b] = [codeOf(line[i - 1]), codeOf(line[i])]
+        if (a && b && a !== b) add(`adjacent inline code elements: ${textOf(a).slice(0, 20)}${textOf(b).slice(0, 20)}`)
+      }
     }
   }
   return [...new Set(problems)]

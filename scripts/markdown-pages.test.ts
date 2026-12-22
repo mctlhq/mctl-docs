@@ -295,6 +295,14 @@ describe('unsupported markup fails', () => {
     expect(problems('<p><span>:</span>:: tip</p>')).toEqual(['unrendered ::: container: ::: tip'])
   })
 
+  test('adjacent inline code elements, which would merge into one code span', () => {
+    expect(problems('<p><code>foo</code><code>bar</code></p>')).toEqual(['adjacent inline code elements: foobar'])
+    expect(problems('<p><code>foo</code><span><code>bar</code></span></p>')).toEqual(['adjacent inline code elements: foobar'])
+    // Separated by text, they stay two spans.
+    expect(problems('<p><code>foo</code> <code>bar</code></p>')).toEqual([])
+    expect(md('<p><code>foo</code> or <code>bar</code></p>')).toBe('`foo` or `bar`\n')
+  })
+
   test('attributes on lists, which turndown would drop', () => {
     expect(problems('<ol start="3" reversed><li>Deploy</li><li value="9">Verify</li></ol><ul class="x"><li>a</li></ul>')).toEqual([
       'unsupported list attributes: <ol start reversed>',
