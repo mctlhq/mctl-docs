@@ -99,10 +99,13 @@ const label = (text: string, parent: El) => element('p', parent, [element('stron
 
 function hidden(node: El): boolean {
   const a = attrs(node)
-  // v-show="false" renders display:none. An inactive tab panel is the
-  // exception: the copy shows every tab, each under its label.
-  const displayNone = /(?:^|;)\s*display\s*:\s*none\s*(?:;|!|$)/i.test(a.style ?? '') && a.role !== 'tabpanel'
-  return displayNone || 'hidden' in a || 'inert' in a || a['aria-hidden'] === 'true' || (a.type ?? '').trim().toLowerCase() === 'hidden' ||
+  // Inline styles that hide content: v-show="false" renders display:none.
+  // An inactive tab panel (display:none on role=tabpanel) is the exception:
+  // the copy shows every tab, each under its label.
+  const style = a.style ?? ''
+  const displayNone = /(?:^|;)\s*display\s*:\s*none\s*(?:;|!|$)/i.test(style) && a.role !== 'tabpanel'
+  const invisible = /(?:^|;)\s*(?:visibility\s*:\s*(?:hidden|collapse)|content-visibility\s*:\s*hidden)\s*(?:;|!|$)/i.test(style)
+  return displayNone || invisible || 'hidden' in a || 'inert' in a || a['aria-hidden'] === 'true' || (a.type ?? '').trim().toLowerCase() === 'hidden' ||
     classes(node).some((c) => SKIP_CLASS.includes(c))
 }
 
@@ -157,6 +160,10 @@ function rewrite(child: El, parent: El): El[] | null {
   if (lang) {
     const code = find(child, (n) => n.tagName === 'code' && n.parentNode?.tagName === 'pre')
     if (code) {
+      // The code element or anything between it and the block may be hidden.
+      for (let n: El | null | undefined = code; n && n !== child; n = n.parentNode) {
+        if (hidden(n)) return []
+      }
       return [element('pre', parent, [element('code', parent, [textOf(code)], { class: `language-${lang}` })])]
     }
   }
@@ -391,7 +398,9 @@ export function verifyDist(distDir: string, sources?: string[]): string[] {
     // edited or truncated copy fails.
     const html = readFileSync(join(distDir, page), 'utf8')
     if (!/<\/html>\s*$/i.test(html)) problems.push(`${page}: truncated, no closing </html>`)
-    const expected = AGENT_BLOCK + '\n' + htmlToMarkdown(html, pageOf(page).url).markdown
+    const converted = htmlToMarkdown(html, pageOf(page).url)
+    for (const l of converted.leftovers) problems.push(`${page}: leftover ${l}`)
+    const expected = AGENT_BLOCK + '\n' + converted.markdown
     if (text !== expected) problems.push(`/${copy}: differs from its page ${page} (stale or truncated)`)
   }
   for (const md of walk(distDir).filter((p) => p.endsWith('.md'))) {

@@ -192,6 +192,19 @@ describe('htmlToMarkdown', () => {
     expect(markdown).toContain('{{ name }}')
   })
 
+  test('visibility:hidden|collapse and content-visibility:hidden hide; the tab-panel exception is display:none only', () => {
+    const out = md('<h1>T</h1><p style="visibility: hidden">a</p><p style="VISIBILITY:collapse">b</p>' +
+      '<p style="content-visibility:hidden;">c</p><div role="tabpanel" style="visibility:hidden"><p>d</p></div><p>e</p>')
+    expect(out).toBe('# T\n\ne\n')
+  })
+
+  test('a code block whose code or a wrapper inside the block is hidden publishes nothing', () => {
+    const out = md('<h1>T</h1><div class="language-bash"><pre hidden><code>private</code></pre></div>' +
+      '<div class="language-bash"><div style="display:none"><pre><code>private too</code></pre></div></div>' +
+      '<div class="language-bash"><pre><code>public</code></pre></div>')
+    expect(out).toBe('# T\n\n```bash\npublic\n```\n')
+  })
+
   test('hidden parts stay out of code and of the page; display:none hides except an inactive tab panel', () => {
     const out = md('<h1>T</h1><pre>public<span hidden>private</span></pre>' +
       '<div style="color: red; display:none"><p>v-show false</p></div>' +
@@ -229,6 +242,13 @@ test('generate writes a copy for every built page and verifyDist checks them', (
   write(dist, 'mcp/connecting.html', page.replace('</body></html>', ''))
   expect(verifyDist(dist)).toEqual(['mcp/connecting.html: truncated, no closing </html>'])
   write(dist, 'mcp/connecting.html', page)
+
+  // verifyDist runs the leftover check on what it converts, too.
+  write(dist, 'mcp/connecting.html', page.replace('<p>Widget text</p>', '<p>::: tipp</p>'))
+  write(dist, 'mcp/connecting.md', AGENT_BLOCK + '\n# Connect\n\n::: tipp\n')
+  expect(verifyDist(dist)).toEqual(['mcp/connecting.html: leftover ::: container: ::: tipp'])
+  write(dist, 'mcp/connecting.html', page)
+  generate(dist)
 
   // A copy cut after its heading, or edited, no longer matches its page.
   write(dist, 'mcp/connecting.md', AGENT_BLOCK + '\n# Connect\n')
