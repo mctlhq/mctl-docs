@@ -13,6 +13,7 @@ import {
   htmlToMarkdown,
   markdownPath,
   pageOf,
+  roundTripHtml,
   verifyDist,
 } from './markdown-pages'
 
@@ -425,6 +426,59 @@ describe('unsupported markup fails', () => {
   })
 })
 
+describe('round trip: the copy, parsed back, reads like the page', () => {
+  test('the two current Codex findings fail the build', () => {
+    // Emphasis delimiters next to punctuation and a letter cannot open or close.
+    expect(htmlToMarkdown(doc('<p>a<strong>(foo)</strong>b</p>'), PAGE).problems).toEqual([
+      'Markdown reads differently from the page at block 1: page "p: a⟦s⟧(foo)⟦/s⟧b", copy "p: a**(foo)**b"',
+    ])
+    // A backtick in the language ends the fence line: the language check fails it first...
+    expect(htmlToMarkdown(doc('<div class="language-shell`"><pre><code><span>ls</span></code></pre></div>'), PAGE).problems)
+      .toEqual(['unsupported code language: shell`'])
+    // ...and the round trip would have caught the fence it used to write.
+    expect(roundTripHtml('<pre><code class="language-shell`">ls</code></pre>', '```shell`\nls\n```\n'))
+      .toBe('Markdown reads differently from the page at block 1: page "code shell`: ls", copy "p: ```shell` ls"')
+  })
+
+  test('earlier findings, as the converter used to write them, fail too', () => {
+    // A split ordered-list marker.
+    expect(roundTripHtml('<p><span>1</span>. Deploy</p>', '1. Deploy\n'))
+      .toBe('Markdown reads differently from the page at block 1: page "p: 1. Deploy", copy "ol[[p: Deploy]]"')
+    // Literal entity text.
+    expect(roundTripHtml('<p>&amp;lt;team&amp;gt;</p>', '&lt;team&gt;\n'))
+      .toBe('Markdown reads differently from the page at block 1: page "p: &lt;team&gt;", copy "p: <team>"')
+    // Adjacent inline code.
+    expect(roundTripHtml('<p><code>foo</code><code>bar</code></p>', '`foo``bar`\n'))
+      .toBe('Markdown reads differently from the page at block 1: page "p: ⟦code foo⟧⟦code bar⟧", copy "p: ⟦code foo``bar⟧"')
+    // "!" right before a link.
+    expect(roundTripHtml('<p>Go!<a href="https://docs.mctl.ai/x">x</a></p>', 'Go![x](https://docs.mctl.ai/x)\n'))
+      .toBe('Markdown reads differently from the page at block 1: page "p: Go!⟦a https://docs.mctl.ai/x⟧x⟦/a⟧", copy "p: Go⟦img https://docs.mctl.ai/x⟧"')
+    // Tildes read as strikethrough.
+    expect(roundTripHtml('<p>~~enabled~~</p>', '~~enabled~~\n'))
+      .toBe('Markdown reads differently from the page at block 1: page "p: ~~enabled~~", copy "p: ⟦d⟧enabled⟦/d⟧"')
+    // What the converter writes now reads back the same.
+    // (A split marker is still failed by its own check before conversion.)
+    for (const html of ['<p>1) Deploy</p>', '<p>&amp;lt;team&amp;gt;</p>', '<p><code>foo</code> <code>bar</code></p>',
+      '<p>Go! <a href="/x">x</a></p>', '<p>~~enabled~~</p>']) {
+      expect(htmlToMarkdown(doc(html), PAGE).problems).toEqual([])
+    }
+  })
+
+  test('blocks, list nesting, tables, code and marks are all compared', () => {
+    const page = '<h2>T</h2><ul><li>a<ul><li><em>b</em></li></ul></li></ul><blockquote><p>q</p></blockquote>' +
+      '<table><thead><tr><th>A</th></tr></thead><tbody><tr><td><a href="https://x.dev/">l</a></td></tr></tbody></table>' +
+      '<pre><code class="language-sh">ls\n</code></pre><hr>'
+    const copy = '## T\n\n-   a\n    -   *b*\n\n> q\n\n| A |\n| --- |\n| [l](https://x.dev/) |\n\n```sh\nls\n```\n\n---\n'
+    expect(roundTripHtml(page, copy)).toBeNull()
+    expect(roundTripHtml(page, copy.replace('    -   *b*', '-   *b*'))).toContain('at block 2')
+    expect(roundTripHtml(page, copy.replace('*b*', 'b'))).toContain('at block 2')
+    expect(roundTripHtml(page, copy.replace('> q', 'q'))).toContain('at block 3')
+    expect(roundTripHtml(page, copy.replace('x.dev/', 'y.dev/'))).toContain('at block 4')
+    expect(roundTripHtml(page, copy.replace('```sh', '```bash'))).toContain('at block 5')
+    expect(roundTripHtml(page, copy.replace('## T', '### T'))).toContain('at block 1')
+  })
+})
+
 test('checkCopy wants the block, a blank line and some content', () => {
   expect(checkCopy(AGENT_BLOCK + '\n# T\n')).toEqual([])
   // A page may open with a paragraph before its heading.
@@ -464,7 +518,10 @@ test('generate writes a copy for every built page and verifyDist checks them', (
 
   // A copy cut after its heading, or edited, no longer matches its page.
   write(dist, 'mcp/connecting.md', AGENT_BLOCK + '\n# Connect\n')
-  expect(verifyDist(dist)).toEqual(['/mcp/connecting.md: differs from its page mcp/connecting.html (stale or truncated)'])
+  expect(verifyDist(dist)).toEqual([
+    '/mcp/connecting.md: Markdown reads differently from the page at block 2: page "p: Widget text", copy (none)',
+    '/mcp/connecting.md: differs from its page mcp/connecting.html (stale or truncated)',
+  ])
   generate(dist)
 
   rmSync(join(dist, 'api/index.md'))

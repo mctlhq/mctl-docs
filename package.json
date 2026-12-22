@@ -13,6 +13,7 @@
   },
   "devDependencies": {
     "@types/turndown": "^5.0.6",
+    "markdown-it": "15.1.1",
     "mermaid": "^11.13.0",
     "parse5": "^8.1.1",
     "turndown": "^7.2.5",

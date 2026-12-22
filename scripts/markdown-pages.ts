@@ -23,7 +23,8 @@
 // front matter of exactly that shape (AGENT_BLOCK_RE) before hashing.
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { parse, serialize } from 'parse5'
+import MarkdownIt from 'markdown-it'
+import { parse, parseFragment, serialize } from 'parse5'
 import TurndownService from 'turndown'
 import { tables } from 'turndown-plugin-gfm'
 import { getMarkdownFiles } from './generate-llms-full'
@@ -90,6 +91,8 @@ const textOf = (node: El): string =>
   node.nodeName === '#text' ? node.value ?? '' : (node.childNodes ?? []).map(textOf).join('')
 const elements = (node: El) => (node.childNodes ?? []).filter((n) => n.tagName)
 const langOf = (node: El) => classes(node).map((c) => /^language-(\S+)$/.exec(c)?.[1]).find(Boolean)
+// A language name that is safe on a fence line.
+const LANGUAGE = /^[A-Za-z0-9_+.#-]+$/
 // A Shiki-highlighted block: <div class="language-x">, x may be empty.
 const highlighted = (node: El) => node.tagName === 'div' && classes(node).some((c) => c.startsWith('language-'))
 
@@ -236,6 +239,7 @@ export function checkSupported(root: El): string[] {
         add('unsupported <pre> outside a highlighted block or component code sample')
       }
     }
+    if (highlighted(n) && langOf(n) && !LANGUAGE.test(langOf(n)!)) add(`unsupported code language: ${langOf(n)}`)
     if (highlighted(n)) {
       const kids = elements(n)
       const ok = kids.filter((k) => k.tagName === 'pre').length === 1 &&
@@ -514,17 +518,131 @@ function service(): TurndownService {
  * container (`.vp-doc`), or the page container for `layout: page` pages.
  * `problems` lists unsupported markup; generate() and verifyDist() fail on it.
  */
-export function htmlToMarkdown(html: string, pageUrl: string): { markdown: string; problems: string[] } {
+// ---------------------------------------------------------------------------
+// Round trip: the copy, parsed back as CommonMark (+ GFM tables and
+// strikethrough, which GFM readers apply), must have
+// the same blocks and inline marks as the cleaned page it was written from.
+// This catches any text that Markdown reads differently from the HTML
+// (stray delimiters, markers, entities, fences...) without a rule per case.
+
+const markdownParser = new MarkdownIt('commonmark', { html: false, linkify: false }).enable(['table', 'strikethrough'])
+
+const BLOCK_TAGS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'pre', 'table',
+  'thead', 'tbody', 'tr', 'th', 'td', 'hr', 'div', 'article', 'section', 'main'])
+
+const href = (h: string) => {
+  const plain = h.split('\\\\&').join('&')
+  try {
+    return decodeURI(plain)
+  } catch {
+    return plain
+  }
+}
+
+/** Inline content as text with its marks: strong, em, code, link (href), line break, image. */
+function inlineOf(nodes: El[]): string {
+  let s = ''
+  const walk = (n: El) => {
+    if (n.nodeName === '#text') s += (n.value ?? '').replace(/\s+/g, ' ')
+    else if (!n.tagName) return
+    else if (n.tagName === 'br') s += '⟦br⟧'
+    else if (n.tagName === 'img') s += `⟦img ${href(attrs(n).src ?? '')}⟧`
+    else if (n.tagName === 'code') s += `⟦code ${textOf(n).replace(/\s+/g, ' ').trim()}⟧`
+    else {
+      const mark = n.tagName === 'strong' || n.tagName === 'b' ? 's' : n.tagName === 'em' || n.tagName === 'i' ? 'e'
+        : n.tagName === 'a' ? `a ${href(attrs(n).href ?? '')}` : n.tagName === 's' || n.tagName === 'del' ? 'd' : ''
+      if (mark) s += `⟦${mark}⟧`
+      for (const c of n.childNodes ?? []) walk(c)
+      if (mark) s += `⟦/${mark[0]}⟧`
+    }
+  }
+  for (const n of nodes) walk(n)
+  // Whitespace at the edge of a mark sits outside its delimiters in Markdown.
+  let prev = ''
+  while (prev !== s) {
+    prev = s
+    s = s.replace(/(⟦(?:s|e|d|a [^⟧]*)⟧) /g, ' $1').replace(/ (⟦\/[sead]⟧)/g, '$1 ').replace(/⟦s⟧⟦\/s⟧|⟦e⟧⟦\/e⟧/g, '')
+      .replace(/ ?⟦br⟧ ?/g, '⟦br⟧').replace(/ {2,}/g, ' ')
+  }
+  return s.trim().replace(/^(?:⟦br⟧)+|(?:⟦br⟧)+$/g, '').trim()
+}
+
+/** The blocks of a container, as comparable strings; inline runs between blocks are paragraphs. */
+function blocksOf(container: El): string[] {
+  const out: string[] = []
+  let run: El[] = []
+  const flush = () => {
+    const text = inlineOf(run)
+    if (text) out.push(`p: ${text}`)
+    run = []
+  }
+  for (const c of container.childNodes ?? []) {
+    if (!c.tagName || !BLOCK_TAGS.has(c.tagName)) {
+      if (c.nodeName === '#text' || c.tagName) run.push(c)
+      continue
+    }
+    flush()
+    const t = c.tagName
+    if (t === 'p') {
+      const text = inlineOf(c.childNodes ?? [])
+      if (text) out.push(`p: ${text}`)
+    } else if (/^h[1-6]$/.test(t)) out.push(`${t}: ${inlineOf(c.childNodes ?? [])}`)
+    else if (t === 'ul' || t === 'ol') {
+      out.push(`${t}[${elements(c).filter((li) => li.tagName === 'li').map((li) => `[${blocksOf(li).join(' | ')}]`).join(' ')}]`)
+    } else if (t === 'blockquote') out.push(`quote[${blocksOf(c).join(' | ')}]`)
+    else if (t === 'pre') {
+      const code = elements(c).find((m) => m.tagName === 'code')
+      out.push(`code ${(code && langOf(code)) ?? ''}: ${textOf(c).replace(/\n$/, '')}`)
+    } else if (t === 'table') {
+      const rows = [...findAll(c, (m) => m.tagName === 'tr')]
+      out.push(`table[${rows.map((r) => elements(r).map((cell) => `${cell.tagName} ${inlineOf(cell.childNodes ?? [])}`).join(' ¦ ')).join(' / ')}]`)
+    } else if (t === 'hr') out.push('hr')
+    else out.push(...blocksOf(c))
+  }
+  flush()
+  return out
+}
+
+/**
+ * Parses a copy's Markdown (without the agent block) and compares it with
+ * the cleaned page: null when they match, else the first block that differs.
+ */
+export function roundTrip(source: El, markdown: string): string | null {
+  const parsed = parseFragment(markdownParser.render(markdown)) as unknown as El
+  const want = blocksOf(source)
+  const got = blocksOf(parsed)
+  for (let i = 0; i < Math.max(want.length, got.length); i++) {
+    if (want[i] !== got[i]) {
+      const cut = (b: string | undefined) => (b === undefined ? '(none)' : JSON.stringify(b.length > 120 ? b.slice(0, 120) + '...' : b))
+      return `Markdown reads differently from the page at block ${i + 1}: page ${cut(want[i])}, copy ${cut(got[i])}`
+    }
+  }
+  return null
+}
+
+/** roundTrip() for a cleaned HTML fragment, for tests. */
+export const roundTripHtml = (html: string, markdown: string) => roundTrip(parseFragment(html) as unknown as El, markdown)
+
+export function htmlToMarkdown(html: string, pageUrl: string): {
+  markdown: string
+  problems: string[]
+  /** The round trip of a copy's body against this page. */
+  check: (markdown: string) => string | null
+} {
+  const none = () => null
   const document = parse(html) as unknown as El
   const root = find(document, (n) => classes(n).includes('vp-doc')) ?? find(document, (n) => classes(n).includes('VPPage'))
-  if (!root) return { markdown: '\n', problems: ['no content container (.vp-doc or .VPPage)'] }
+  if (!root) return { markdown: '\n', problems: ['no content container (.vp-doc or .VPPage)'], check: none }
   const problems = checkSupported(root)
   // rewrite() relies on the shapes checkSupported() enforces: convert nothing otherwise.
-  if (problems.length) return { markdown: '\n', problems }
+  if (problems.length) return { markdown: '\n', problems, check: none }
   const tabs = new Map([...findAll(root, (n) => attrs(n).role === 'tab')].map((n) => [attrs(n).id ?? '', textOf(n).trim()]))
   clean(root, { pageUrl, problems, tabs })
   const markdown = service().turndown(serialize(root as never)).trim() + '\n'
-  return { markdown, problems }
+  const check = (md: string) => roundTrip(root, md)
+  const mismatch = check(markdown)
+  if (mismatch) problems.push(mismatch)
+  return { markdown, problems, check }
 }
 
 // ---------------------------------------------------------------------------
@@ -625,6 +743,11 @@ export function verifyDist(distDir: string, sources?: string[]): string[] {
     const converted = htmlToMarkdown(html, pageOf(page).url)
     for (const p of converted.problems) problems.push(`${page}: ${p}`)
     const expected = AGENT_BLOCK + '\n' + converted.markdown
+    // The copy on disk, parsed back, must read like its page.
+    if (!converted.problems.length) {
+      const mismatch = converted.check(text.replace(AGENT_BLOCK_RE, ''))
+      if (mismatch) problems.push(`/${copy}: ${mismatch}`)
+    }
     if (text !== expected) problems.push(`/${copy}: differs from its page ${page} (stale or truncated)`)
   }
   for (const md of walk(distDir).filter((p) => p.endsWith('.md'))) {
