@@ -100,14 +100,34 @@ function element(tagName: string, parentNode: El, children: (El | string)[], att
 /** A label line placed before a block: tabs show one block at a time, a copy shows them all. */
 const label = (text: string, parent: El) => element('p', parent, [element('strong', parent, [text.trim()])])
 
+/**
+ * The value an inline style gives a property, as the browser resolves it:
+ * the last declaration wins, unless an earlier one is !important.
+ */
+export function styleValue(style: string, property: string): string | null {
+  let value: string | null = null
+  let important = false
+  for (const decl of style.split(';')) {
+    const at = decl.indexOf(':')
+    if (at < 0 || decl.slice(0, at).trim().toLowerCase() !== property) continue
+    const raw = decl.slice(at + 1).trim()
+    const imp = /!\s*important$/i.test(raw)
+    if (important && !imp) continue
+    value = raw.replace(/!\s*important$/i, '').trim().toLowerCase()
+    important = imp
+  }
+  return value
+}
+
 function hidden(node: El): boolean {
   const a = attrs(node)
   // Inline styles that hide content: v-show="false" renders display:none.
   // An inactive tab panel (display:none on role=tabpanel) is the exception:
   // the copy shows every tab, each under its label.
   const style = a.style ?? ''
-  const displayNone = /(?:^|;)\s*display\s*:\s*none\s*(?:;|!|$)/i.test(style) && a.role !== 'tabpanel'
-  const invisible = /(?:^|;)\s*(?:visibility\s*:\s*(?:hidden|collapse)|content-visibility\s*:\s*hidden)\s*(?:;|!|$)/i.test(style)
+  const displayNone = styleValue(style, 'display') === 'none' && a.role !== 'tabpanel'
+  const invisible = ['hidden', 'collapse'].includes(styleValue(style, 'visibility') ?? '') ||
+    styleValue(style, 'content-visibility') === 'hidden'
   return displayNone || invisible || 'hidden' in a || 'inert' in a || a['aria-hidden'] === 'true' || (a.type ?? '').trim().toLowerCase() === 'hidden' ||
     classes(node).some((c) => SKIP_CLASS.includes(c))
 }
@@ -162,17 +182,18 @@ function rewrite(child: El, parent: El, cleanChild: (el: El) => void): El[] | nu
   // element the language class turndown's fenced rule reads.
   const lang = cls.map((c) => /^language-(\S+)$/.exec(c)?.[1]).find(Boolean)
   if (lang) {
-    // The first code element that is visible: neither it nor anything
-    // between it and the block is hidden.
+    // Every visible code element: neither it nor anything between it and
+    // the block is hidden or skipped.
     const visible = (code: El) => {
-      for (let n: El | null | undefined = code; n && n !== child; n = n.parentNode) if (hidden(n)) return false
+      for (let n: El | null | undefined = code; n && n !== child; n = n.parentNode) {
+        if (hidden(n) || SKIP.has(n.tagName ?? '')) return false
+      }
       return true
     }
     const codes = [...findAll(child, (n) => n.tagName === 'code' && n.parentNode?.tagName === 'pre')]
-    const code = codes.find(visible)
-    if (codes.length && !code) return []
-    if (code) {
-      return [element('pre', parent, [element('code', parent, [textOf(code)], { class: `language-${lang}` })])]
+    if (codes.length) {
+      return codes.filter(visible)
+        .map((code) => element('pre', parent, [element('code', parent, [textOf(code)], { class: `language-${lang}` })]))
     }
   }
   // Any other <pre> (a component's config sample, a plain pre>code) is
@@ -226,6 +247,10 @@ function tabLabels(document: El): Context['tabLabel'] {
   const byTabId = new Map<string, string>()
   const byPanelId = new Map<string, string>()
   for (const tab of findAll(document, (n) => attrs(n).role === 'tab')) {
+    // A tab that is hidden, or inside something hidden, labels nothing.
+    let shown = true
+    for (let n: El | null | undefined = tab; n?.tagName; n = n.parentNode) if (hidden(n)) shown = false
+    if (!shown) continue
     const a = attrs(tab)
     const text = labelOf(tab).trim()
     if (a.id) byTabId.set(a.id, text)

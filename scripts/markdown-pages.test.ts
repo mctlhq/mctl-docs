@@ -9,6 +9,7 @@ import {
   builtPages,
   checkCopy,
   complete,
+  styleValue,
   generate,
   htmlToMarkdown,
   linkTarget,
@@ -145,9 +146,23 @@ describe('htmlToMarkdown', () => {
     expect(out).toBe('# T\n\n**Deploy**\n\np\n')
   })
 
-  test('a highlighted block with a hidden code element uses the visible one', () => {
-    const out = md('<h1>T</h1><div class="language-sh"><pre hidden><code>private</code></pre><pre><code>public</code></pre></div>')
-    expect(out).toBe('# T\n\n```sh\npublic\n```\n')
+  test('a highlighted block publishes every visible code element, none hidden or skipped', () => {
+    const out = md('<h1>T</h1><div class="language-sh"><pre hidden><code>private</code></pre><pre><code>one</code></pre>' +
+      '<form><pre><code>form</code></pre></form><pre><code>two</code></pre></div>')
+    expect(out).toBe('# T\n\n```sh\none\n```\n\n```sh\ntwo\n```\n')
+  })
+
+  test('a hidden tab labels nothing', () => {
+    const out = md('<h1>T</h1><div role="tablist" hidden><button role="tab" id="t">Secret</button></div>' +
+      '<div role="tabpanel" aria-labelledby="t"><p>p</p></div>')
+    expect(out).toBe('# T\n\np\n')
+  })
+
+  test('inline style follows CSS precedence: last declaration wins, !important first', () => {
+    expect(styleValue('display:none;display:block', 'display')).toBe('block')
+    expect(styleValue('display:none !important; display:block', 'display')).toBe('none')
+    expect(md('<h1>T</h1><p style="display:none;display:block">shown</p><p style="display:block;display:none">gone</p>'))
+      .toBe('# T\n\nshown\n')
   })
 
   test('a table with merged cells stays HTML', () => {
