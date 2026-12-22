@@ -100,6 +100,13 @@ describe('htmlToMarkdown', () => {
     expect(htmlToMarkdown(html, 'https://docs.mctl.ai/').markdown).toBe('# Home\n\nHi\n')
   })
 
+  test('a layout: page page is all of .VPPage, even with a .vp-doc inside; two .vp-doc fail', () => {
+    const html = '<html><body><div class="VPPage"><p>Intro</p><div class="vp-doc"><p>Inner</p></div></div></body></html>'
+    expect(htmlToMarkdown(html, 'https://docs.mctl.ai/').markdown).toBe('Intro\n\nInner\n')
+    expect(htmlToMarkdown(doc('<p>a</p>').replace('</main>', '<div class="vp-doc"><p>b</p></div></main>'), PAGE).problems)
+      .toEqual(['more than one .vp-doc container'])
+  })
+
   test('a page without a content container is a problem', () => {
     expect(htmlToMarkdown('<html><body><main><h1>T</h1></main></body></html>', PAGE).problems)
       .toEqual(['no content container (.vp-doc or .VPPage)'])
@@ -109,6 +116,8 @@ describe('htmlToMarkdown', () => {
     const out = md('<h1>T</h1><p><a href="#s">here</a> <a href="/x (1)">root</a> ' +
       '<a href="https://example.com/y">web</a> <a href="mailto:a@b.c">mail</a></p>')
     expect(out).toBe('# T\n\nhere [root](https://docs.mctl.ai/x%20%281%29) [web](https://example.com/y) [mail](mailto:a@b.c)\n')
+    // ...and the copy reads back with the page's plain &.
+    expect(htmlToMarkdown(doc('<p><a href="/search?a=1&amp;b=2">s</a></p>'), PAGE).problems).toEqual([])
     // & in a destination is escaped, so "&copy;" is not read as an entity.
     expect(md('<h1>T</h1><p><a href="/s?q&amp;copy;=1&amp;b=2">s</a></p>')).toBe('# T\n\n[s](https://docs.mctl.ai/s?q\\&copy;=1\\&b=2)\n')
   })
@@ -527,6 +536,21 @@ test('generate writes a copy for every built page and verifyDist checks them', (
   rmSync(join(dist, 'api/index.md'))
   write(dist, 'stray.md', AGENT_BLOCK + '\n# Stray\n')
   expect(verifyDist(dist)).toEqual(['api/index.html: no Markdown copy at /api/index.md', '/stray.md: no page for this copy'])
+})
+
+test('generate writes nothing when a page fails, and fails on invalid UTF-8', () => {
+  const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
+  write(dist, 'index.html', doc('<h1>Home</h1>'))
+  write(dist, 'a.html', doc('<h1>A</h1>'))
+  generate(dist)
+  const good = readFileSync(join(dist, 'a.md'), 'utf8')
+  write(dist, 'a.html', doc('<h1>A</h1><p><img src="/x.png"></p>'))
+  expect(() => generate(dist)).toThrow('a.html: unsupported element: <img>')
+  expect(readFileSync(join(dist, 'a.md'), 'utf8')).toBe(good)
+  writeFileSync(join(dist, 'a.html'), Buffer.concat([Buffer.from(doc('<h1>A</h1><p>x').split('</p>')[0]),
+    Buffer.from([0xff]), Buffer.from('</p></div></main></body></html>')]))
+  expect(() => generate(dist)).toThrow('a.html: not valid UTF-8')
+  expect(() => verifyDist(dist)).toThrow('a.html: not valid UTF-8')
 })
 
 test('a build without the home page fails instead of writing nothing', () => {

@@ -21,7 +21,7 @@
 // It holds only fixed URLs, is byte-identical on every page, changes only when
 // an endpoint changes, and its only top-level key is `agent`: readers strip
 // front matter of exactly that shape (AGENT_BLOCK_RE) before hashing.
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import MarkdownIt from 'markdown-it'
 import { parse, parseFragment, serialize } from 'parse5'
@@ -531,7 +531,8 @@ const BLOCK_TAGS = new Set(['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol',
   'thead', 'tbody', 'tr', 'th', 'td', 'hr', 'div', 'article', 'section', 'main'])
 
 const href = (h: string) => {
-  const plain = h.split('\\\\&').join('&')
+  // linkTarget() escapes & as \& for Markdown; the page's link has a plain &.
+  const plain = h.split('\\&').join('&')
   try {
     return decodeURI(plain)
   } catch {
@@ -631,7 +632,11 @@ export function htmlToMarkdown(html: string, pageUrl: string): {
 } {
   const none = () => null
   const document = parse(html) as unknown as El
-  const root = find(document, (n) => classes(n).includes('vp-doc')) ?? find(document, (n) => classes(n).includes('VPPage'))
+  // A layout: page page is .VPPage; a doc page is .vp-doc, and has one.
+  const page = find(document, (n) => classes(n).includes('VPPage'))
+  const docs = [...findAll(document, (n) => classes(n).includes('vp-doc'))]
+  if (!page && docs.length > 1) return { markdown: '\n', problems: ['more than one .vp-doc container'], check: none }
+  const root = page ?? docs[0]
   if (!root) return { markdown: '\n', problems: ['no content container (.vp-doc or .VPPage)'], check: none }
   const problems = checkSupported(root)
   // rewrite() relies on the shapes checkSupported() enforces: convert nothing otherwise.
@@ -658,6 +663,16 @@ export function complete(html: string): boolean {
   const htmlEl = find(document, (n) => n.tagName === 'html') as Located | null
   const body = find(document, (n) => n.tagName === 'body') as Located | null
   return Boolean(htmlEl?.sourceCodeLocation?.endTag && body?.sourceCodeLocation?.endTag)
+}
+
+/** A built file as UTF-8; an invalid byte fails instead of becoming U+FFFD. */
+function readUtf8(path: string): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(path))
+  } catch (e) {
+    if (e instanceof TypeError) throw new Error(`${path}: not valid UTF-8`)
+    throw e
+  }
 }
 
 function walk(dir: string, base = dir): string[] {
@@ -690,9 +705,10 @@ export function builtPages(distDir: string): string[] {
 export function generate(distDir: string): string[] {
   const pages = builtPages(distDir)
   const problems: string[] = []
+  const copies: [string, string][] = []
   for (const page of pages) {
     const { url, copy } = pageOf(page)
-    const html = readFileSync(join(distDir, page), 'utf8')
+    const html = readUtf8(join(distDir, page))
     // parse5 repairs a cut-off file silently, so check the end first.
     if (!complete(html)) {
       problems.push(`${page}: truncated, no closing </html>`)
@@ -700,9 +716,12 @@ export function generate(distDir: string): string[] {
     }
     const converted = htmlToMarkdown(html, url)
     for (const p of converted.problems) problems.push(`${page}: ${p}`)
-    writeFileSync(join(distDir, copy), AGENT_BLOCK + '\n' + converted.markdown)
+    copies.push([copy, AGENT_BLOCK + '\n' + converted.markdown])
   }
+  // Nothing is written unless every page converts: a failed run leaves the
+  // copies as they were.
   if (problems.length) throw new Error(problems.join('\n'))
+  for (const [copy, text] of copies) writeFileSync(join(distDir, copy), text)
   return pages
 }
 
@@ -728,17 +747,19 @@ export function verifyDist(distDir: string, sources?: string[]): string[] {
     if (!pages.includes(html)) problems.push(`${src}: not built (no ${html})`)
   }
   const copies = new Set(pages.map((p) => pageOf(p).copy))
+  // The files are listed once; a directory that cannot be read throws.
+  const files = new Set(walk(distDir))
   for (const page of pages) {
     const { copy } = pageOf(page)
-    if (!existsSync(join(distDir, copy))) {
+    if (!files.has(copy)) {
       problems.push(`${page}: no Markdown copy at /${copy}`)
       continue
     }
-    const text = readFileSync(join(distDir, copy), 'utf8')
+    const text = readUtf8(join(distDir, copy))
     for (const p of checkCopy(text)) problems.push(`/${copy}: ${p}`)
     // The copy must be exactly what its page converts to now: a stale,
     // edited or truncated copy fails.
-    const html = readFileSync(join(distDir, page), 'utf8')
+    const html = readUtf8(join(distDir, page))
     if (!complete(html)) problems.push(`${page}: truncated, no closing </html>`)
     const converted = htmlToMarkdown(html, pageOf(page).url)
     for (const p of converted.problems) problems.push(`${page}: ${p}`)
@@ -750,7 +771,7 @@ export function verifyDist(distDir: string, sources?: string[]): string[] {
     }
     if (text !== expected) problems.push(`/${copy}: differs from its page ${page} (stale or truncated)`)
   }
-  for (const md of walk(distDir).filter((p) => p.endsWith('.md'))) {
+  for (const md of [...files].filter((p) => p.endsWith('.md'))) {
     if (!copies.has(md)) problems.push(`/${md}: no page for this copy`)
   }
   return problems
