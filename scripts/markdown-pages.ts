@@ -211,7 +211,9 @@ function rewrite(child: El, parent: El, cleanChild: (el: El) => void): El[] | nu
     // and every visible pre and prose in it is kept.
     for (const code of findAll(child, (n) => n.tagName === 'code' && n.parentNode?.tagName === 'pre')) {
       if (!classes(code).some((c) => c.startsWith('language-'))) {
-        code.attrs = [...(code.attrs ?? []).filter((a) => a.name !== 'class'), { name: 'class', value: `language-${lang}` }]
+        // Added to the existing classes, which may matter (a class that hides).
+        const rest = (code.attrs ?? []).filter((a) => a.name !== 'class')
+        code.attrs = [...rest, { name: 'class', value: [...classes(code), `language-${lang}`].join(' ') }]
       }
     }
     return null
@@ -266,9 +268,12 @@ function tabLabels(document: El): Context['tabLabel'] {
   const byTabId = new Map<string, string>()
   const byPanelId = new Map<string, string>()
   for (const tab of findAll(document, (n) => attrs(n).role === 'tab')) {
-    // A tab that is hidden, or inside something hidden, labels nothing.
-    let shown = true
-    for (let n: El | null | undefined = tab; n?.tagName; n = n.parentNode) if (hidden(n)) shown = false
+    // A tab that is hidden, or inside something hidden or skipped (the tab
+    // itself is a button, which is skipped as a control), labels nothing.
+    let shown = !hidden(tab)
+    for (let n: El | null | undefined = tab.parentNode; n?.tagName; n = n.parentNode) {
+      if (hidden(n) || SKIP.has(n.tagName)) shown = false
+    }
     if (!shown) continue
     const a = attrs(tab)
     const text = labelOf(tab).trim()
@@ -356,8 +361,8 @@ function service(): TurndownService {
   // A table with merged cells, or code blocks in cells, has no GFM form;
   // keep it as (cleaned) HTML so no column, cell or line is lost.
   td.addRule('spannedTable', {
-    // Multi-line code in a cell has no GFM form either.
-    filter: (node) => node.nodeName === 'TABLE' && Boolean(node.querySelector('[colspan], [rowspan], pre')),
+    // Multi-line code, lists or quotes in a cell have no GFM form either.
+    filter: (node) => node.nodeName === 'TABLE' && Boolean(node.querySelector('[colspan], [rowspan], pre, ul, ol, blockquote')),
     replacement: (_content, node) => '\n\n' + (node as HTMLElement).outerHTML + '\n\n',
   })
   // A line break inside a heading would end the ATX heading early.

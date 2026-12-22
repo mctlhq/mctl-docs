@@ -202,6 +202,23 @@ describe('htmlToMarkdown', () => {
     expect(performance.now() - start).toBeLessThan(1000)
   })
 
+  test('a table with a list in a cell stays HTML', () => {
+    const out = md('<h1>T</h1><table><thead><tr><th>Steps</th></tr></thead><tbody><tr><td><ul><li>Install</li><li>Restart</li></ul></td></tr></tbody></table>')
+    expect(out).toBe('# T\n\n<table><thead><tr><th>Steps</th></tr></thead><tbody><tr><td><ul><li>Install</li><li>Restart</li></ul></td></tr></tbody></table>\n')
+  })
+
+  test('a highlighted block keeps the classes its code already has', () => {
+    const out = md('<h1>T</h1><div class="language-sh"><pre><code class="copy">private</code></pre></div>' +
+      '<div class="language-sh"><pre><code>public</code></pre></div>')
+    expect(out).toBe('# T\n\n```sh\npublic\n```\n')
+  })
+
+  test('a tab inside a skipped element labels nothing', () => {
+    const out = md('<h1>T</h1><form><button role="tab" id="t">Secret</button></form>' +
+      '<div role="tabpanel" aria-labelledby="t"><p>p</p></div>')
+    expect(out).toBe('# T\n\np\n')
+  })
+
   test('a hidden code-group label labels nothing', () => {
     const out = md('<h1>T</h1><div class="vp-code-group"><div class="tabs"><label hidden>Private</label></div><div class="blocks">' +
       '<div class="language-sh"><pre><code>x</code></pre></div></div></div>')
