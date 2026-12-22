@@ -251,8 +251,15 @@ export function checkSupported(root: El): string[] {
         [n, tabs, blocks].every((m) => (m.childNodes ?? []).every((c) => c.tagName || !(c.value ?? '').trim()))
       const labels = shaped ? elements(tabs).filter((m) => m.tagName === 'label') : []
       const items = shaped ? elements(blocks) : []
-      if (!shaped || !labels.length || labels.length !== items.length || !items.every(highlighted) ||
-        !elements(tabs).every((m) => m.tagName === 'label' || m.tagName === 'input')) {
+      // The tabs are radio + label pairs in order, each label for its radio:
+      // VitePress shows the block at the checked radio's position.
+      const pairs = shaped ? elements(tabs) : []
+      const paired = pairs.length === 2 * labels.length && labels.every((l, i) => {
+        const radio = pairs[2 * i]
+        return pairs[2 * i + 1] === l && radio.tagName === 'input' && attrs(radio).type === 'radio' &&
+          Boolean(attrs(radio).id) && attrs(l).for === attrs(radio).id
+      })
+      if (!shaped || !labels.length || labels.length !== items.length || !items.every(highlighted) || !paired) {
         add('unsupported code group: only tabs and blocks, one label per highlighted block')
       }
     }
@@ -277,6 +284,14 @@ export function checkSupported(root: El): string[] {
         }
       }
     }
+  }
+  // Tabs, panels and code-group radios are matched by id.
+  const seen = new Set<string>()
+  for (const n of [root, ...findAll(root, (m) => attrs(m).id !== undefined)]) {
+    const id = attrs(n).id
+    if (id === undefined) continue
+    if (seen.has(id)) add(`duplicate id="${id}"`)
+    seen.add(id)
   }
   for (const n of [root, ...findAll(root, () => true)]) {
     if (!LINE_BLOCKS.has(n.tagName!)) continue

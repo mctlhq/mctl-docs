@@ -128,8 +128,8 @@ describe('htmlToMarkdown', () => {
   })
 
   test('code groups label each block with its tab', () => {
-    const out = md('<h1>T</h1><div class="vp-code-group"><div class="tabs"><input type="radio"><label>Deploy</label>' +
-      '<input type="radio"><label>Rollback</label></div><div class="blocks">' +
+    const out = md('<h1>T</h1><div class="vp-code-group"><div class="tabs"><input type="radio" id="r1"><label for="r1">Deploy</label>' +
+      '<input type="radio" id="r2"><label for="r2">Rollback</label></div><div class="blocks">' +
       '<div class="language-json active"><pre><code>{"a":1}</code></pre></div>' +
       '<div class="language-bash"><pre><code>echo hi</code></pre></div></div></div>')
     expect(out).toBe('# T\n\n**Deploy**\n\n```json\n{"a":1}\n```\n\n**Rollback**\n\n```bash\necho hi\n```\n')
@@ -379,13 +379,27 @@ describe('unsupported markup fails', () => {
   test('a code group that does not pair one label with one highlighted block', () => {
     const group = (labels: string, blocks: string) =>
       `<div class="vp-code-group"><div class="tabs">${labels}</div><div class="blocks">${blocks}</div></div>`
+    const tab = (id: string, text: string) => `<input type="radio" id="${id}"><label for="${id}">${text}</label>`
     const block = '<div class="language-sh"><pre><code>x</code></pre></div>'
     const message = ['unsupported code group: only tabs and blocks, one label per highlighted block']
-    expect(problems(group('<label>A</label><label>B</label>', block))).toEqual(message)
-    expect(problems(group('<label>A</label>', '<div><p>note</p></div>'))).toEqual(message)
-    expect(problems(group('<label>A</label>', block).replace('</div></div>', '</div><p>Warning</p></div>'))).toEqual(message)
-    expect(problems(group('<label>A</label>', block).replace('<div class="blocks">', 'Warning<div class="blocks">'))).toEqual(message)
-    expect(problems(group('<label>A</label><p>Warning</p>', block))).toEqual(message)
+    expect(problems(group(tab('a', 'A') + tab('b', 'B'), block + block))).toEqual([])
+    expect(problems(group(tab('a', 'A') + tab('b', 'B'), block))).toEqual(message)
+    expect(problems(group(tab('a', 'A'), '<div><p>note</p></div>'))).toEqual(message)
+    expect(problems(group(tab('a', 'A'), block).replace('</div></div>', '</div><p>Warning</p></div>'))).toEqual(message)
+    expect(problems(group(tab('a', 'A'), block).replace('<div class="blocks">', 'Warning<div class="blocks">'))).toEqual(message)
+    expect(problems(group(tab('a', 'A') + '<p>Warning</p>', block))).toEqual(message)
+    // Labels must follow their own radio, in order.
+    expect(problems(group('<input type="radio" id="a"><label for="b">A</label><input type="radio" id="b"><label for="a">B</label>',
+      block + block))).toEqual(message)
+    expect(problems(group('<label for="a">A</label><input type="radio" id="a">', block))).toEqual(message)
+    expect(problems(group('<label>A</label>', block))).toEqual(message)
+  })
+
+  test('duplicate ids, which tabs, panels and code-group radios are matched by', () => {
+    expect(problems('<h2 id="x">A</h2><h2 id="x">B</h2>')).toEqual(['duplicate id="x"'])
+    const setup = '<div role="tablist"><button role="tab" id="mcp-tab-a">A</button></div>' +
+      '<div role="tabpanel" aria-labelledby="mcp-tab-a"><p>a</p></div>'
+    expect(problems(setup + setup)).toEqual(['duplicate id="mcp-tab-a"'])
   })
 
   test('generate fails the build with the message', () => {
