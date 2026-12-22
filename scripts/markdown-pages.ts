@@ -632,18 +632,20 @@ export function htmlToMarkdown(html: string, pageUrl: string): {
 } {
   const none = () => null
   const document = parse(html) as unknown as El
-  // A layout: page page is .VPPage; a doc page is .vp-doc, and has one.
-  const page = find(document, (n) => classes(n).includes('VPPage'))
-  const docs = [...findAll(document, (n) => classes(n).includes('vp-doc'))]
-  if (!page && docs.length > 1) return { markdown: '\n', problems: ['more than one .vp-doc container'], check: none }
-  const root = page ?? docs[0]
-  if (!root) return { markdown: '\n', problems: ['no content container (.vp-doc or .VPPage)'], check: none }
+  // A layout: page page has one .VPPage, a doc page one .vp-doc: anything
+  // else (none, two, or both kinds) is ambiguous and fails.
+  const containers = [...findAll(document, (n) => classes(n).includes('VPPage') || classes(n).includes('vp-doc'))]
+  if (containers.length !== 1) {
+    return { markdown: '\n', problems: [`${containers.length} content containers (.vp-doc or .VPPage), want exactly one`], check: none }
+  }
+  const root = containers[0]
   const problems = checkSupported(root)
   // rewrite() relies on the shapes checkSupported() enforces: convert nothing otherwise.
   if (problems.length) return { markdown: '\n', problems, check: none }
   const tabs = new Map([...findAll(root, (n) => attrs(n).role === 'tab')].map((n) => [attrs(n).id ?? '', textOf(n).trim()]))
   clean(root, { pageUrl, problems, tabs })
   const markdown = service().turndown(serialize(root as never)).trim() + '\n'
+  if (!markdown.trim()) problems.push('page converts to no content')
   const check = (md: string) => roundTrip(root, md)
   const mismatch = check(markdown)
   if (mismatch) problems.push(mismatch)

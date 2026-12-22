@@ -100,16 +100,21 @@ describe('htmlToMarkdown', () => {
     expect(htmlToMarkdown(html, 'https://docs.mctl.ai/').markdown).toBe('# Home\n\nHi\n')
   })
 
-  test('a layout: page page is all of .VPPage, even with a .vp-doc inside; two .vp-doc fail', () => {
-    const html = '<html><body><div class="VPPage"><p>Intro</p><div class="vp-doc"><p>Inner</p></div></div></body></html>'
-    expect(htmlToMarkdown(html, 'https://docs.mctl.ai/').markdown).toBe('Intro\n\nInner\n')
-    expect(htmlToMarkdown(doc('<p>a</p>').replace('</main>', '<div class="vp-doc"><p>b</p></div></main>'), PAGE).problems)
-      .toEqual(['more than one .vp-doc container'])
+  test('a page needs exactly one content container, and some content', () => {
+    const problems = (html: string) => htmlToMarkdown(html, PAGE).problems
+    expect(problems('<html><body><div class="VPPage"><p>Intro</p><div class="vp-doc"><p>Inner</p></div></div></body></html>'))
+      .toEqual(['2 content containers (.vp-doc or .VPPage), want exactly one'])
+    expect(problems(doc('<p>a</p><div class="VPPage"><p>b</p></div>')))
+      .toEqual(['2 content containers (.vp-doc or .VPPage), want exactly one'])
+    expect(problems(doc('<p>a</p>').replace('</main>', '<div class="vp-doc"><p>b</p></div></main>')))
+      .toEqual(['2 content containers (.vp-doc or .VPPage), want exactly one'])
+    expect(problems(doc(''))).toEqual(['page converts to no content'])
+    expect(problems(doc('<p> </p>'))).toEqual(['page converts to no content'])
   })
 
   test('a page without a content container is a problem', () => {
     expect(htmlToMarkdown('<html><body><main><h1>T</h1></main></body></html>', PAGE).problems)
-      .toEqual(['no content container (.vp-doc or .VPPage)'])
+      .toEqual(['0 content containers (.vp-doc or .VPPage), want exactly one'])
   })
 
   test('links resolve against the page and are encoded; in-page links keep their text', () => {
@@ -546,6 +551,9 @@ test('generate writes nothing when a page fails, and fails on invalid UTF-8', ()
   const good = readFileSync(join(dist, 'a.md'), 'utf8')
   write(dist, 'a.html', doc('<h1>A</h1><p><img src="/x.png"></p>'))
   expect(() => generate(dist)).toThrow('a.html: unsupported element: <img>')
+  expect(readFileSync(join(dist, 'a.md'), 'utf8')).toBe(good)
+  write(dist, 'a.html', doc(''))
+  expect(() => generate(dist)).toThrow('a.html: page converts to no content')
   expect(readFileSync(join(dist, 'a.md'), 'utf8')).toBe(good)
   writeFileSync(join(dist, 'a.html'), Buffer.concat([Buffer.from(doc('<h1>A</h1><p>x').split('</p>')[0]),
     Buffer.from([0xff]), Buffer.from('</p></div></main></body></html>')]))
