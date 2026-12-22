@@ -185,6 +185,23 @@ describe('htmlToMarkdown', () => {
     expect(out).toBe('# T\n\n```sh\none\n```\n\n```\ntwo\n```\n\nNote\n')
   })
 
+  test('a pre with its own language class keeps the language and its <br> line breaks', () => {
+    expect(md('<h1>T</h1><pre class="language-sh">echo one<br>echo two</pre>')).toBe('# T\n\n```sh\necho one\necho two\n```\n')
+  })
+
+  test('a code group publishes nothing from a skipped wrapper such as a form', () => {
+    const out = md('<h1>T</h1><div class="vp-code-group"><div class="tabs"><label>A</label></div>' +
+      '<form class="blocks"><div><pre>private</pre></div></form></div>')
+    expect(out).toBe('# T\n')
+  })
+
+  test('the style grammar check does not backtrack on long inputs', () => {
+    const start = performance.now()
+    const problems = htmlToMarkdown(doc(`<h1 style="---:${' ;---:'.repeat(5000)}x!">T</h1>`), PAGE).leftovers
+    expect(problems.length).toBe(1)
+    expect(performance.now() - start).toBeLessThan(1000)
+  })
+
   test('a hidden code-group label labels nothing', () => {
     const out = md('<h1>T</h1><div class="vp-code-group"><div class="tabs"><label hidden>Private</label></div><div class="blocks">' +
       '<div class="language-sh"><pre><code>x</code></pre></div></div></div>')

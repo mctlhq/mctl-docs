@@ -105,7 +105,9 @@ function element(tagName: string, parentNode: El, children: (El | string)[], att
 //   div[role=tabpanel] style="display:none;"        (McpSetup's inactive tabs, v-show)
 //   span style="--shiki-light:#RRGGBB;--shiki-dark:#RRGGBB;" (Shiki colours, inside code)
 // Anything else fails the build with the element and its style.
-const STYLE_GRAMMAR = /^\s*(?:--[A-Za-z0-9_-]+\s*:\s*[A-Za-z0-9.% -]*(?:;\s*|$))*$/
+// Checked one declaration at a time (split on ;), so the regex cannot backtrack.
+const STYLE_DECL = /^\s*--[A-Za-z0-9_-]+\s*:[A-Za-z0-9.% -]*$/
+const styleGrammar = (style: string) => style.split(';').every((d) => d.trim() === '' || STYLE_DECL.test(d))
 const STYLE_EXCEPTIONS: { allows: (n: El) => boolean; style: RegExp }[] = [
   { allows: (n) => n.tagName === 'div', style: /^position:relative;$/ },
   { allows: (n) => n.tagName === 'div' && attrs(n).role === 'tabpanel', style: /^display:none;$/ },
@@ -117,7 +119,7 @@ export function checkStyles(root: El): string[] {
   const problems: string[] = []
   const check = (n: El) => {
     const style = attrs(n).style
-    if (style === undefined || STYLE_GRAMMAR.test(style)) return
+    if (style === undefined || styleGrammar(style)) return
     if (STYLE_EXCEPTIONS.some((e) => e.allows(n) && e.style.test(style))) return
     problems.push(`inline style not allowed: <${n.tagName} style="${style}">`)
   }
@@ -190,6 +192,16 @@ function rewrite(child: El, parent: El, cleanChild: (el: El) => void): El[] | nu
     } catch {}
     return [element('pre', parent, [element('code', parent, [source], { class: 'language-mermaid' })])]
   }
+  // Any <pre> (a component's config sample, a plain pre>code, the pre of a
+  // highlighted block) is converted through textOf, so <br> is a line break
+  // and hidden or skipped parts stay out. A language-x class on the pre, its
+  // code or the highlighted block around it is kept.
+  if (child.tagName === 'pre') {
+    const code = (child.childNodes ?? []).find((n) => n.tagName === 'code')
+    const langOf = (n: El | undefined) => n && classes(n).map((c) => /^language-(\S+)$/.exec(c)?.[1]).find(Boolean)
+    const lang = langOf(code) ?? langOf(child)
+    return [element('pre', parent, [element('code', parent, [textOf(child)], lang ? { class: `language-${lang}` } : {})])]
+  }
   // Highlighted code: <div class="language-x"><pre><code>. Give the code
   // element the language class turndown's fenced rule reads.
   const lang = cls.map((c) => /^language-(\S+)$/.exec(c)?.[1]).find(Boolean)
@@ -204,20 +216,14 @@ function rewrite(child: El, parent: El, cleanChild: (el: El) => void): El[] | nu
     }
     return null
   }
-  // Any other <pre> (a component's config sample, a plain pre>code) is
-  // converted through textOf too, so <br> is a line break and hidden or
-  // skipped parts stay out. A language-x class on its code is kept.
-  if (child.tagName === 'pre') {
-    const code = (child.childNodes ?? []).find((n) => n.tagName === 'code')
-    const lang = code && classes(code).map((c) => /^language-(\S+)$/.exec(c)?.[1]).find(Boolean)
-    return [element('pre', parent, [element('code', parent, [textOf(child)], lang ? { class: `language-${lang}` } : {})])]
-  }
   // Code group: each block gets its tab label on the line before it.
   if (cls.includes('vp-code-group')) {
     const tabs = find(child, (n) => classes(n).includes('tabs'))
     // A label that is hidden, or inside something hidden, labels nothing.
     const shown = (n: El) => {
-      for (let m: El | null | undefined = n; m && m !== child; m = m.parentNode) if (hidden(m)) return false
+      for (let m: El | null | undefined = n; m && m !== child; m = m.parentNode) {
+        if (hidden(m) || SKIP.has(m.tagName ?? '')) return false
+      }
       return true
     }
     const labels = (tabs?.childNodes ?? []).filter((n) => n.tagName === 'label').map((n) => (shown(n) ? labelOf(n) : ''))
@@ -228,7 +234,7 @@ function rewrite(child: El, parent: El, cleanChild: (el: El) => void): El[] | nu
       // that is hidden, or sits in a hidden wrapper inside the group,
       // publishes nothing, its label included.
       for (let n: El | null | undefined = b; n && n !== child; n = n.parentNode) {
-        if (hidden(n)) return
+        if (hidden(n) || SKIP.has(n.tagName ?? '')) return
       }
       if (labels[i]) out.push(label(labels[i], parent))
       const rewritten = rewrite(b, parent, cleanChild)
