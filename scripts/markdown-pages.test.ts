@@ -11,7 +11,6 @@ import {
   complete,
   generate,
   htmlToMarkdown,
-  linkTarget,
   markdownPath,
   pageOf,
   verifyDist,
@@ -100,157 +99,30 @@ describe('htmlToMarkdown', () => {
     expect(htmlToMarkdown(html, 'https://docs.mctl.ai/').markdown).toBe('# Home\n\nHi\n')
   })
 
-  test('drops hidden parts, scripts and controls', () => {
-    const out = md('<h1>T</h1><p hidden>secret</p><div aria-hidden="true">x</div><script>alert(1)</script><button>copy</button><p>kept</p>')
-    expect(out).toBe('# T\n\nkept\n')
+  test('a page without a content container is a problem', () => {
+    expect(htmlToMarkdown('<html><body><main><h1>T</h1></main></body></html>', PAGE).problems)
+      .toEqual(['no content container (.vp-doc or .VPPage)'])
   })
 
-  test('keeps only web and mail links, resolved against the page and encoded', () => {
-    const out = md('<h1>T</h1><p><a href="javascript:alert(1)">js</a> <a href="#s">here</a> ' +
-      '<a href="../x (1)">rel</a> <a href="//evil.example/y">proto</a> <a href="mailto:a@b.c">mail</a></p>')
-    expect(out).toBe('# T\n\njs here [rel](https://docs.mctl.ai/x%20%281%29) [proto](https://evil.example/y) [mail](mailto:a@b.c)\n')
-    expect(linkTarget('data:text/html,x', PAGE)).toBeNull()
+  test('links resolve against the page and are encoded; in-page links keep their text', () => {
+    const out = md('<h1>T</h1><p><a href="#s">here</a> <a href="/x (1)">root</a> ' +
+      '<a href="https://example.com/y">web</a> <a href="mailto:a@b.c">mail</a></p>')
+    expect(out).toBe('# T\n\nhere [root](https://docs.mctl.ai/x%20%281%29) [web](https://example.com/y) [mail](mailto:a@b.c)\n')
+  })
+
+  test('a line break in a paragraph is kept', () => {
+    expect(md('<h1>T</h1><p class="auth-hint">one<br>two</p>')).toBe('# T\n\none  \ntwo\n')
   })
 
   test('highlighted code becomes a fenced block with its language, longer fence when needed', () => {
     const out = md('<h1>T</h1><div class="language-yaml vp-adaptive-theme"><button class="copy"></button><span class="lang">yaml</span>' +
-      '<pre class="shiki"><code><span class="line"><span>a: ${{ x }}</span></span>\n<span class="line"><span>```</span></span></code></pre></div>')
-    expect(out).toBe('# T\n\n````yaml\na: ${{ x }}\n```\n````\n')
+      '<pre class="shiki"><code><span class="line"><span>a: ${{ x }}</span></span>\n<span class="line"><span>```</span></span></code></pre></div>' +
+      '<div class="language- vp-adaptive-theme"><pre><code><span>plain</span></code></pre></div>')
+    expect(out).toBe('# T\n\n````yaml\na: ${{ x }}\n```\n````\n\n```\nplain\n```\n')
   })
 
-  test('a hidden code-group block publishes nothing, and <br> in a bare pre is a line break', () => {
-    const out = md('<h1>T</h1><div class="vp-code-group"><div class="tabs"><label>A</label><label>B</label></div><div class="blocks">' +
-      '<div class="language-bash" hidden><pre><code>echo private</code></pre></div>' +
-      '<div class="language-bash"><pre><code>echo b</code></pre></div></div></div><pre>echo one<br>echo two</pre>')
-    expect(out).toBe('# T\n\n**B**\n\n```bash\necho b\n```\n\n```\necho one\necho two\n```\n')
-  })
-
-  test('a code group publishes nothing from a hidden wrapper, and cleans blocks it keeps as they are', () => {
-    const out = md('<h1>T</h1><div class="vp-code-group"><div class="tabs"><label>A</label><label>B</label></div>' +
-      '<div class="blocks" hidden><div class="language-bash"><pre><code>private</code></pre></div></div></div>' +
-      '<div class="vp-code-group"><div class="tabs"><label>Note</label></div><div class="blocks">' +
-      '<div><p>See <a href="javascript:x">this</a><span hidden> secret</span>.</p></div></div></div>')
-    expect(out).toBe('# T\n\n**Note**\n\nSee this.\n')
-  })
-
-  test('a code-group block that is itself a link is cleaned too', () => {
-    const out = md('<h1>T</h1><div class="vp-code-group"><div class="tabs"><label>A</label><label>B</label></div><div class="blocks">' +
-      '<a href="javascript:alert(1)">Run</a><a href="/ok">Docs</a></div></div>')
-    expect(out).toBe('# T\n\n**A**\n\nRun\n\n**B**\n\n[Docs](https://docs.mctl.ai/ok)\n')
-  })
-
-  test('a tab label leaves out hidden and skipped parts of the tab', () => {
-    const out = md('<h1>T</h1><div role="tablist"><button role="tab" id="t">Deploy<span hidden>private</span>' +
-      '<script>x</script></button></div><div role="tabpanel" aria-labelledby="t"><p>p</p></div>')
-    expect(out).toBe('# T\n\n**Deploy**\n\np\n')
-  })
-
-  test('a highlighted block publishes every visible code element, none hidden or skipped', () => {
-    const out = md('<h1>T</h1><div class="language-sh"><pre hidden><code>private</code></pre><pre><code>one</code></pre>' +
-      '<form><pre><code>form</code></pre></form><pre><code>two</code></pre></div>')
-    expect(out).toBe('# T\n\n```sh\none\n```\n\n```sh\ntwo\n```\n')
-  })
-
-  test('a hidden tab labels nothing', () => {
-    const out = md('<h1>T</h1><div role="tablist" hidden><button role="tab" id="t">Secret</button></div>' +
-      '<div role="tabpanel" aria-labelledby="t"><p>p</p></div>')
-    expect(out).toBe('# T\n\np\n')
-  })
-
-  test('inline styles are not interpreted: only the strict grammar and the listed literal forms pass', () => {
-    const problems = (content: string, outer = '') =>
-      htmlToMarkdown(`<html><body${outer}><main><div class="vp-doc">${content}</div></main></body></html>`, PAGE).leftovers
-    // Allowed: custom properties with plain values, and the literal forms VitePress and McpSetup emit.
-    expect(problems('<h1 style="--gap: 1.5rem; --w:50%">T</h1><div style="position:relative;"></div>' +
-      '<div role="tabpanel" style="display:none;"></div><pre><code><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8;">x</span></code></pre>' +
-      '<div role="tabpanel" style=""></div>')).toEqual([])
-    // Anything else fails, whatever it would do in a browser.
-    expect(problems('<p style="display:none;display:block">a</p><p style="visibility:hidden">b</p>' +
-      '<div style="display:none;">c</div><p style="--c: url(x)">d</p><style>p{}</style>')).toEqual([
-      'inline style not allowed: <p style="display:none;display:block">',
-      'inline style not allowed: <p style="visibility:hidden">',
-      'inline style not allowed: <div style="display:none;">',
-      'inline style not allowed: <p style="--c: url(x)">',
-      '<style> element in page content',
-    ])
-    // Ancestors of the content container are checked too.
-    expect(problems('<h1>T</h1>', ' style="content-visibility:hidden"')).toEqual([
-      'inline style not allowed: <body style="content-visibility:hidden">',
-    ])
-  })
-
-  test('a highlighted wrapper keeps bare pre blocks and prose next to its code', () => {
-    const out = md('<h1>T</h1><div class="language-sh"><button class="copy"></button><span class="lang">sh</span>' +
-      '<pre><code>one</code></pre><pre>two</pre><p>Note</p></div>')
-    expect(out).toBe('# T\n\n```sh\none\n```\n\n```\ntwo\n```\n\nNote\n')
-  })
-
-  test('a pre with its own language class keeps the language and its <br> line breaks', () => {
-    expect(md('<h1>T</h1><pre class="language-sh">echo one<br>echo two</pre>')).toBe('# T\n\n```sh\necho one\necho two\n```\n')
-  })
-
-  test('a code group publishes nothing from a skipped wrapper such as a form', () => {
-    const out = md('<h1>T</h1><div class="vp-code-group"><div class="tabs"><label>A</label></div>' +
-      '<form class="blocks"><div><pre>private</pre></div></form></div>')
-    expect(out).toBe('# T\n')
-  })
-
-  test('the style grammar check does not backtrack on long inputs', () => {
-    const start = performance.now()
-    const problems = htmlToMarkdown(doc(`<h1 style="---:${' ;---:'.repeat(5000)}x!">T</h1>`), PAGE).leftovers
-    expect(problems.length).toBe(1)
-    expect(performance.now() - start).toBeLessThan(1000)
-  })
-
-  test('a table with a list in a cell stays HTML', () => {
-    const out = md('<h1>T</h1><table><thead><tr><th>Steps</th></tr></thead><tbody><tr><td><ul><li>Install</li><li>Restart</li></ul></td></tr></tbody></table>')
-    expect(out).toBe('# T\n\n<table><thead><tr><th>Steps</th></tr></thead><tbody><tr><td><ul><li>Install</li><li>Restart</li></ul></td></tr></tbody></table>\n')
-  })
-
-  test('a highlighted block keeps the classes its code already has', () => {
-    const out = md('<h1>T</h1><div class="language-sh"><pre><code class="copy">private</code></pre></div>' +
-      '<div class="language-sh"><pre><code>public</code></pre></div>')
-    expect(out).toBe('# T\n\n```sh\npublic\n```\n')
-  })
-
-  test('a tab inside a skipped element labels nothing', () => {
-    const out = md('<h1>T</h1><form><button role="tab" id="t">Secret</button></form>' +
-      '<div role="tabpanel" aria-labelledby="t"><p>p</p></div>')
-    expect(out).toBe('# T\n\np\n')
-  })
-
-  test('a hidden code-group label labels nothing', () => {
-    const out = md('<h1>T</h1><div class="vp-code-group"><div class="tabs"><label hidden>Private</label></div><div class="blocks">' +
-      '<div class="language-sh"><pre><code>x</code></pre></div></div></div>')
-    expect(out).toBe('# T\n\n```sh\nx\n```\n')
-  })
-
-  test('a table with a code block in a cell stays HTML, lines intact', () => {
-    const out = md('<h1>T</h1><table><thead><tr><th>Cmd</th></tr></thead><tbody><tr><td><pre><code>echo one\necho two</code></pre></td></tr></tbody></table>')
-    expect(out).toBe('# T\n\n<table><thead><tr><th>Cmd</th></tr></thead><tbody><tr><td><pre><code>echo one\necho two</code></pre></td></tr></tbody></table>\n')
-  })
-
-  test('a table with merged cells stays HTML', () => {
-    const out = md('<h1>T</h1><table><thead><tr><th colspan="2">Both</th></tr></thead><tbody><tr><td>a</td><td>b</td></tr></tbody></table>')
-    expect(out).toBe('# T\n\n<table><thead><tr><th colspan="2">Both</th></tr></thead><tbody><tr><td>a</td><td>b</td></tr></tbody></table>\n')
-  })
-
-  test('a plain pre>code keeps its <br> line breaks and language', () => {
-    expect(md('<h1>T</h1><pre><code class="language-sh">echo one<br>echo two</code></pre>'))
-      .toBe('# T\n\n```sh\necho one\necho two\n```\n')
-  })
-
-  test('scripts, buttons and other skipped elements stay out of code text', () => {
-    expect(md('<h1>T</h1><pre>echo one<script type="application/json">{"x":1}</script><button>copy</button></pre>'))
-      .toBe('# T\n\n```\necho one\n```\n')
-  })
-
-  test('a hidden <br> in code is not a line break', () => {
-    expect(md('<h1>T</h1><pre>echo one<br hidden>two</pre>')).toBe('# T\n\n```\necho onetwo\n```\n')
-  })
-
-  test('strikethrough keeps its meaning', () => {
-    expect(md('<h1>T</h1><p><del>Run this command</del> Use the portal.</p>')).toBe('# T\n\n~Run this command~ Use the portal.\n')
+  test('markup inside inline code is copied as is, no spaces added', () => {
+    expect(md('<h1>T</h1><p><code><span>mctl</span><span>-api</span></code></p>')).toBe('# T\n\n`mctl-api`\n')
   })
 
   test('code groups label each block with its tab', () => {
@@ -261,77 +133,173 @@ describe('htmlToMarkdown', () => {
     expect(out).toBe('# T\n\n**Deploy**\n\n```json\n{"a":1}\n```\n\n**Rollback**\n\n```bash\necho hi\n```\n')
   })
 
-  test('mermaid diagrams keep their source', () => {
+  test('mermaid diagrams keep their source; a malformed one throws', () => {
     const out = md('<h1>T</h1><div class="mermaid-diagram" data-mermaid="flowchart%20LR%0A%20%20a%20--%3E%20b"></div>')
     expect(out).toBe('# T\n\n```mermaid\nflowchart LR\n  a --> b\n```\n')
+    expect(() => md('<h1>T</h1><div class="mermaid-diagram" data-mermaid="%E0%A4%A"></div>'))
+      .toThrow('mermaid diagram with a malformed data-mermaid attribute')
   })
 
-  test('tab panels get the label of the tab that names them by id; a bare pre is code', () => {
-    // Panels out of tab order, one labelled through aria-controls, one a <pre>.
-    const out = md('<h1>T</h1><div class="mcp-setup"><div role="tablist">' +
-      '<button role="tab" id="t-a" aria-controls="p-a">Cursor</button>' +
-      '<button role="tab" id="t-b">Other</button><button role="tab" aria-controls="p-c">Shell</button></div>' +
-      '<div role="tabpanel" id="p-b" aria-labelledby="t-b" style="display:none;"><p>Plain</p></div>' +
-      '<div role="tabpanel" id="p-a"><p>Add to <code>mcp.json</code></p><pre>{"url": 1}</pre></div>' +
-      '<pre role="tabpanel" id="p-c">ls</pre><div class="tab-content"><p>No panel role, no label</p></div></div>')
-    expect(out).toBe('# T\n\n**Other**\n\nPlain\n\n**Cursor**\n\nAdd to `mcp.json`\n\n```\n{"url": 1}\n```\n\n' +
-      '**Shell**\n\n```\nls\n```\n\nNo panel role, no label\n')
+  test('McpSetup tab panels get the label of the tab that names them; its config samples are code', () => {
+    const out = md('<h1>T</h1><div class="mcp-setup"><div role="tablist" class="tabs-nav">' +
+      '<button role="tab" id="mcp-tab-a" class="tab-btn">Cursor</button><button role="tab" id="mcp-tab-b" class="tab-btn">Other</button></div>' +
+      '<div role="tabpanel" id="mcp-panel-b" aria-labelledby="mcp-tab-b" style="display:none;"><p>Plain</p></div>' +
+      '<div role="tabpanel" id="mcp-panel-a" aria-labelledby="mcp-tab-a"><p>Add to <code>mcp.json</code></p>' +
+      '<div class="code-block-wrap"><pre>{"url": 1}</pre><button class="btn-copy">Copy</button></div></div></div>')
+    expect(out).toBe('# T\n\n**Other**\n\nPlain\n\n**Cursor**\n\nAdd to `mcp.json`\n\n```\n{"url": 1}\n```\n')
   })
 
-  test('a hidden panel publishes nothing and takes no other panel\'s label', () => {
-    const out = md('<h1>T</h1><div role="tablist"><button role="tab" id="a">A</button><button role="tab" id="b">B</button></div>' +
-      '<div role="tabpanel" aria-labelledby="a" hidden><p>a</p></div><div role="tabpanel" aria-labelledby="b"><p>b</p></div>')
-    expect(out).toBe('# T\n\n**B**\n\nb\n')
-  })
-
-  test('a hidden container or ancestor publishes nothing; type="hidden" in any case is hidden', () => {
-    const html = '<html><body><main hidden><div class="vp-doc"><h1>T</h1></div></main></body></html>'
-    expect(htmlToMarkdown(html, PAGE).markdown).toBe('\n')
-    expect(md('<h1>T</h1><div type=" HIDDEN "><p>x</p></div><p>y</p>')).toBe('# T\n\ny\n')
-  })
-
-  test('markup inside code is copied as is, no spaces added', () => {
-    expect(md('<h1>T</h1><p><code><span>mctl</span><span>-api</span></code></p><pre><code><span>a</span><span>b</span></code></pre>'))
-      .toBe('# T\n\n`mctl-api`\n\n```\nab\n```\n')
-  })
-
-  test('images keep a resolved web address, with or without alt text', () => {
-    expect(md('<h1>T</h1><p><img src="/a.png" alt="Flow"> <img src="javascript:x" alt="Bad"> <img src="/b.png"></p>'))
-      .toBe('# T\n\n![Flow](https://docs.mctl.ai/a.png) Bad ![](https://docs.mctl.ai/b.png)\n')
-  })
-
-  test('tables keep their columns; a | in a cell is escaped', () => {
+  test('tables keep their columns', () => {
     const out = md('<h1>T</h1><table><thead><tr><th>Required</th><th>Optional</th></tr></thead>' +
-      '<tbody><tr><td><code>token</code></td><td>a<br>b | <code>x|y</code></td></tr></tbody></table>')
-    expect(out).toBe('# T\n\n| Required | Optional |\n| --- | --- |\n| `token` | a b \\| `x\\|y` |\n')
+      '<tbody><tr><td><code>token</code></td><td>a <strong>b</strong></td></tr></tbody></table>')
+    expect(out).toBe('# T\n\n| Required | Optional |\n| --- | --- |\n| `token` | a **b** |\n')
   })
 
   test('adjacent inline elements stay together', () => {
     expect(md('<h1>T</h1><p><code>mctl</code><strong>-api</strong></p>')).toBe('# T\n\n`mctl`**\\-api**\n')
   })
 
-  test('escapes Markdown and < in text', () => {
+  test('escapes Markdown and < in text; escaped <script> is text', () => {
     expect(md('<h1>T</h1><p>Use &lt;team&gt; and *x*</p>')).toBe('# T\n\nUse \\<team> and \\*x\\*\n')
+    const { markdown, problems } = htmlToMarkdown(doc('<h1>T</h1><p>Use &lt;script&gt; to load the widget</p>'), PAGE)
+    expect(problems).toEqual([])
+    expect(markdown).toBe('# T\n\nUse \\<script> to load the widget\n')
   })
 
   test('reports an unrendered ::: container in text, not in code; literal {{ }} (v-pre) is fine', () => {
-    const { markdown, leftovers } = htmlToMarkdown(doc('<h1>T</h1><p>::: tipp</p><pre><code>::: ok</code></pre>' +
-      '<p><span>{{ name }}</span></p>'), PAGE)
-    expect(leftovers).toEqual(['::: container: ::: tipp'])
+    const { markdown, problems } = htmlToMarkdown(doc('<h1>T</h1><p>::: tipp</p>' +
+      '<div class="language-md"><pre><code><span>::: ok</span></code></pre></div><p><span>{{ name }}</span></p>'), PAGE)
+    expect(problems).toEqual(['unrendered ::: container: ::: tipp'])
     expect(markdown).toContain('{{ name }}')
   })
+})
 
-  test('a code block whose code or a wrapper inside the block is hidden publishes nothing', () => {
-    const out = md('<h1>T</h1><div class="language-bash"><pre hidden><code>private</code></pre></div>' +
-      '<div class="language-bash"><div hidden><pre><code>private too</code></pre></div></div>' +
-      '<div class="language-bash"><pre><code>public</code></pre></div>')
-    expect(out).toBe('# T\n\n```bash\npublic\n```\n')
+// Markup the 34 built pages never contain is not converted: it is reported,
+// and generate() and verifyDist() fail the build with the message.
+describe('unsupported markup fails', () => {
+  const problems = (content: string, outer = '') =>
+    htmlToMarkdown(`<html><body${outer}><main><div class="vp-doc">${content}</div></main></body></html>`, PAGE).problems
+
+  test('inline styles are not interpreted: only the strict grammar and the listed literal forms pass', () => {
+    // Allowed: custom properties with plain values, and the literal forms VitePress and McpSetup emit.
+    expect(problems('<h1 style="--gap: 1.5rem; --w:50%">T</h1><div style="position:relative;"></div>' +
+      '<button role="tab" id="mcp-tab-a">A</button><div role="tabpanel" aria-labelledby="mcp-tab-a" style="display:none;"></div>' +
+      '<div role="tabpanel" aria-labelledby="mcp-tab-a" style=""></div>' +
+      '<div class="language-sh"><pre><code><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8;">x</span></code></pre></div>'))
+      .toEqual([])
+    // Anything else fails, whatever it would do in a browser.
+    expect(problems('<p style="display:none;display:block">a</p><p style="visibility:hidden">b</p>' +
+      '<div style="display:none;">c</div><p style="--c: url(x)">d</p>')).toEqual([
+      'inline style not allowed: <p style="display:none;display:block">',
+      'inline style not allowed: <p style="visibility:hidden">',
+      'inline style not allowed: <div style="display:none;">',
+      'inline style not allowed: <p style="--c: url(x)">',
+    ])
+    // Ancestors of the content container are checked too.
+    expect(problems('<h1>T</h1>', ' style="content-visibility:hidden"')).toEqual([
+      'inline style not allowed: <body style="content-visibility:hidden">',
+    ])
   })
 
-  test('hidden parts stay out of code; an inactive tab panel (display:none) is published', () => {
-    const out = md('<h1>T</h1><pre>public<span hidden>private</span></pre>' +
-      '<div role="tabpanel" style="display:none;"><p>inactive tab</p></div>')
-    expect(out).toBe('# T\n\n```\npublic\n```\n\ninactive tab\n')
+  test('the style grammar check does not backtrack on long inputs', () => {
+    const start = performance.now()
+    expect(problems(`<h1 style="---:${' ;---:'.repeat(5000)}x!">T</h1>`).length).toBe(1)
+    expect(performance.now() - start).toBeLessThan(1000)
+  })
+
+  test('hidden elements, in the content or around it', () => {
+    expect(problems('<p hidden>a</p><div aria-hidden="true">b</div><div inert>c</div>')).toEqual([
+      'hidden element not supported: <p>',
+      'hidden element not supported: <div>',
+    ])
+    expect(problems('<h1>T</h1>', ' hidden')).toEqual(['hidden element not supported: <body>'])
+  })
+
+  test('elements the docs do not use', () => {
+    expect(problems('<h1>T</h1><script>x</script><style>p{}</style><p><img src="/a.png"><del>old</del></p><form></form>')).toEqual([
+      'unsupported element: <script>',
+      'unsupported element: <style>',
+      'unsupported element: <img>',
+      'unsupported element: <del>',
+      'unsupported element: <form>',
+    ])
+  })
+
+  test('a line break anywhere inside a heading', () => {
+    expect(problems('<h2>A<br>B</h2><h3><span>C<br></span></h3>')).toEqual(['line break inside a heading'])
+  })
+
+  test('a line break outside a paragraph', () => {
+    expect(problems('<ul><li>a<br>b</li></ul>')).toEqual(['unsupported <br> inside <li>'])
+  })
+
+  test('role="tab" on anything but McpSetup\'s tab button, and other roles', () => {
+    expect(problems('<div role="tab" id="mcp-tab-a">A</div>')).toEqual(['unsupported role="tab" on <div>'])
+    expect(problems('<button role="tab" id="t">A</button>')).toEqual(['unsupported role="tab" on <button>'])
+    expect(problems('<div role="tabpanel" aria-labelledby="nope"><p>p</p></div>')).toEqual(['unsupported role="tabpanel" on <div>'])
+    expect(problems('<p role="button">x</p>')).toEqual(['unsupported role="button" on <p>'])
+  })
+
+  test('controls other than copy buttons, tab buttons and code-group radios', () => {
+    expect(problems('<button>Go</button><div class="tabs"><input type="text"></div>')).toEqual([
+      'unsupported <button>: only copy buttons and McpSetup tabs',
+      'unsupported <input>: only code-group tab radios',
+    ])
+  })
+
+  test('links other than #, site-relative, http(s) and mailto', () => {
+    expect(problems('<p><a href="javascript:alert(1)">a</a><a href="../x">b</a><a href="//evil.example/y">c</a><a>d</a></p>')).toEqual([
+      'unsupported link: <a href="javascript:alert(1)">',
+      'unsupported link: <a href="../x">',
+      'unsupported link: <a href="//evil.example/y">',
+      'unsupported link: <a href="">',
+    ])
+  })
+
+  test('tables with merged cells, block content or "|" in a cell, or no header row', () => {
+    const table = (head: string, body: string) => `<table><thead><tr>${head}</tr></thead><tbody><tr>${body}</tr></tbody></table>`
+    expect(problems(table('<th colspan="2">Both</th>', '<td>a</td><td>b</td>'))).toEqual(['unsupported table: merged cells'])
+    expect(problems(table('<th>Steps</th>', '<td><ul><li>Install</li></ul></td>'))).toEqual(['unsupported table: block content in a cell'])
+    expect(problems(table('<th>Cmd</th>', '<td><div class="language-sh"><pre><code>echo</code></pre></div></td>')))
+      .toEqual(['unsupported table: block content in a cell'])
+    expect(problems(table('<th>Q</th>', '<td><blockquote>q</blockquote></td>'))).toEqual(['unsupported table: block content in a cell'])
+    expect(problems(table('<th>Or</th>', '<td>a | <code>x|y</code></td>'))).toEqual(['unsupported table: "|" in a cell'])
+    expect(problems('<table><tbody><tr><td>a</td></tr></tbody></table>')).toEqual(['unsupported table: no header row'])
+  })
+
+  test('code outside the shapes VitePress and McpSetup produce', () => {
+    expect(problems('<pre><code>bare</code></pre>')).toEqual(['unsupported <pre> outside a highlighted block or component code sample'])
+    expect(problems('<div class="language-sh"><pre><code>a</code></pre><pre><code>b</code></pre></div>')).toEqual([
+      'unsupported highlighted block: one <pre> plus copy button and language badge',
+    ])
+    expect(problems('<div class="language-sh"><pre><code>a</code></pre><p>note</p></div>')).toEqual([
+      'unsupported highlighted block: one <pre> plus copy button and language badge',
+    ])
+    expect(problems('<div class="language-sh"><pre><code class="x">a</code></pre></div>')).toEqual([
+      'unsupported <pre>: a highlighted block holds one plain <code>',
+    ])
+    expect(problems('<div class="language-sh"><pre><code>a<b>b</b></code></pre></div>')).toEqual([
+      'unsupported markup inside highlighted code',
+      'unsupported element: <b>',
+    ])
+    expect(problems('<div class="code-block-wrap"><pre>a<span>b</span></pre></div>')).toEqual([
+      'unsupported markup inside a component <pre>',
+    ])
+  })
+
+  test('a code group that does not pair one label with one highlighted block', () => {
+    const group = (labels: string, blocks: string) =>
+      `<div class="vp-code-group"><div class="tabs">${labels}</div><div class="blocks">${blocks}</div></div>`
+    const block = '<div class="language-sh"><pre><code>x</code></pre></div>'
+    expect(problems(group('<label>A</label><label>B</label>', block))).toEqual(['unsupported code group: one label per highlighted block'])
+    expect(problems(group('<label>A</label>', '<div><p>note</p></div>'))).toEqual(['unsupported code group: one label per highlighted block'])
+  })
+
+  test('generate fails the build with the message', () => {
+    const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
+    write(dist, 'index.html', doc('<h1>Home</h1>'))
+    write(dist, 'a.html', doc('<h1>A<br>B</h1><table><thead><tr><th rowspan="2">x</th></tr></thead><tbody></tbody></table>'))
+    expect(() => generate(dist)).toThrow('a.html: line break inside a heading\na.html: unsupported table: merged cells')
   })
 })
 
@@ -365,10 +333,10 @@ test('generate writes a copy for every built page and verifyDist checks them', (
   expect(verifyDist(dist)).toEqual(['mcp/connecting.html: truncated, no closing </html>'])
   write(dist, 'mcp/connecting.html', page)
 
-  // verifyDist runs the leftover check on what it converts, too.
+  // verifyDist runs the markup checks on what it converts, too.
   write(dist, 'mcp/connecting.html', page.replace('<p>Widget text</p>', '<p>::: tipp</p>'))
   write(dist, 'mcp/connecting.md', AGENT_BLOCK + '\n# Connect\n\n::: tipp\n')
-  expect(verifyDist(dist)).toEqual(['mcp/connecting.html: leftover ::: container: ::: tipp'])
+  expect(verifyDist(dist)).toEqual(['mcp/connecting.html: unrendered ::: container: ::: tipp'])
   write(dist, 'mcp/connecting.html', page)
   generate(dist)
 
@@ -386,12 +354,6 @@ test('a build without the home page fails instead of writing nothing', () => {
   const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
   write(dist, '404.html', '<p>404</p>')
   expect(() => generate(dist)).toThrow('no index.html')
-})
-
-test('escaped <script> in prose is text, not leftover syntax', () => {
-  const { markdown, leftovers } = htmlToMarkdown(doc('<h1>T</h1><p>Use &lt;script&gt; to load the widget</p>'), PAGE)
-  expect(leftovers).toEqual([])
-  expect(markdown).toBe('# T\n\nUse \\<script> to load the widget\n')
 })
 
 test('a page counts as complete only with real </body> and </html> end tags', () => {
@@ -423,7 +385,7 @@ test('generate fails on VitePress syntax left in a page', () => {
   const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
   write(dist, 'index.html', doc('<h1>Home</h1>'))
   write(dist, 'a.html', doc('<h1>A</h1><p>::: tipp</p>'))
-  expect(() => generate(dist)).toThrow('a.html: leftover ::: container')
+  expect(() => generate(dist)).toThrow('a.html: unrendered ::: container: ::: tipp')
 })
 
 // Runs after a local `bun run build`; the Docker build runs the same checks in

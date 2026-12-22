@@ -10,9 +10,10 @@
 //
 // The Markdown is converted from the built HTML, so it can never drift from
 // what people see, Vue components included. parse5 takes the page's content
-// container and strips what a reader cannot see or use (hidden parts, scripts,
-// controls, header anchors, in-page links) and resolves links; turndown then
-// writes the Markdown and does the escaping, list nesting and code fencing.
+// container, checks that it holds only markup the docs actually produce
+// (checkSupported: anything else fails the build), drops controls, header
+// anchors and in-page links, and resolves links; turndown then writes the
+// Markdown and does the escaping, list nesting and code fencing.
 //
 // Every copy starts with the agent block below. Keep it STABLE: some citation
 // systems hash whole pages, so a block that changes (a date, a version, a
@@ -24,7 +25,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { parse, serialize } from 'parse5'
 import TurndownService from 'turndown'
-import { strikethrough, tables } from 'turndown-plugin-gfm'
+import { tables } from 'turndown-plugin-gfm'
 import { getMarkdownFiles } from './generate-llms-full'
 
 export const ORIGIN = 'https://docs.mctl.ai'
@@ -57,7 +58,13 @@ export function pageOf(htmlRel: string): { url: string; copy: string } {
 }
 
 // ---------------------------------------------------------------------------
-// HTML tree cleaning (parse5 default tree adapter nodes)
+// HTML tree (parse5 default tree adapter nodes)
+//
+// The converter handles exactly the markup the built docs contain (surveyed
+// on the 34 built pages) and fails the build, with the element named, on
+// anything else, instead of guessing how to convert it. checkSupported()
+// below lists what is allowed; a docs change that needs more extends it,
+// with a test, when it happens.
 
 type El = {
   nodeName: string
@@ -69,24 +76,22 @@ type El = {
   value?: string
 }
 
-const SKIP = new Set(['script', 'style', 'template', 'noscript', 'svg', 'canvas', 'button', 'input',
-  'textarea', 'select', 'form', 'dialog', 'nav', 'video', 'iframe', 'object', 'embed'])
-// Chrome with no meaning outside the browser: heading permalinks, the code
-// block language badge and copy button.
-const SKIP_CLASS = ['header-anchor', 'lang', 'copy']
+// Controls the built pages contain, left out of the copy: the copy button of
+// code blocks, McpSetup's tab buttons and the code-group radio inputs.
+const SKIP = new Set(['button', 'input'])
+// Chrome with no meaning outside the browser: heading permalinks and the code
+// block language badge.
+const SKIP_CLASS = ['header-anchor', 'lang']
 
 const attrs = (node: El) => Object.fromEntries((node.attrs ?? []).map((a) => [a.name, a.value]))
 const classes = (node: El) => (attrs(node).class ?? '').split(/\s+/).filter(Boolean)
 const textNode = (value: string, parentNode: El): El => ({ nodeName: '#text', value, parentNode })
-// Text as displayed in code: a <br> is a line break, hidden parts are left out.
-// A control's own visible text, such as a tab button's label: the control
-// itself may be a skipped element, its hidden or skipped parts are left out.
-const labelOf = (node: El): string => (node.childNodes ?? []).map(textOf).join('')
 const textOf = (node: El): string =>
-  node.nodeName === '#text' ? node.value ?? ''
-    : node.tagName && (hidden(node) || SKIP.has(node.tagName)) ? ''
-    : node.tagName === 'br' ? '\n'
-    : (node.childNodes ?? []).map(textOf).join('')
+  node.nodeName === '#text' ? node.value ?? '' : (node.childNodes ?? []).map(textOf).join('')
+const elements = (node: El) => (node.childNodes ?? []).filter((n) => n.tagName)
+const langOf = (node: El) => classes(node).map((c) => /^language-(\S+)$/.exec(c)?.[1]).find(Boolean)
+// A Shiki-highlighted block: <div class="language-x">, x may be empty.
+const highlighted = (node: El) => node.tagName === 'div' && classes(node).some((c) => c.startsWith('language-'))
 
 function element(tagName: string, parentNode: El, children: (El | string)[], attrList: Record<string, string> = {}): El {
   const el: El = {
@@ -97,54 +102,8 @@ function element(tagName: string, parentNode: El, children: (El | string)[], att
   return el
 }
 
-// Inline styles allowed inside page content and on its ancestors. Rather than
-// interpret CSS, a style must be custom properties with plain values, or one
-// of the literal forms VitePress and our components emit (listed from the
-// 34 built pages):
-//   div  style="position:relative;"                 (VitePress content wrapper)
-//   div[role=tabpanel] style="display:none;"        (McpSetup's inactive tabs, v-show)
-//   span style="--shiki-light:#RRGGBB;--shiki-dark:#RRGGBB;" (Shiki colours, inside code)
-// Anything else fails the build with the element and its style.
-// Checked one declaration at a time (split on ;), so the regex cannot backtrack.
-const STYLE_DECL = /^\s*--[A-Za-z0-9_-]+\s*:[A-Za-z0-9.% -]*$/
-const styleGrammar = (style: string) => style.split(';').every((d) => d.trim() === '' || STYLE_DECL.test(d))
-const STYLE_EXCEPTIONS: { allows: (n: El) => boolean; style: RegExp }[] = [
-  { allows: (n) => n.tagName === 'div', style: /^position:relative;$/ },
-  { allows: (n) => n.tagName === 'div' && attrs(n).role === 'tabpanel', style: /^display:none;$/ },
-  { allows: (n) => n.tagName === 'span', style: /^--shiki-light:#[0-9A-Fa-f]{6};--shiki-dark:#[0-9A-Fa-f]{6};$/ },
-]
-
-/** Problems with inline styles and <style> elements in the content and around it. */
-export function checkStyles(root: El): string[] {
-  const problems: string[] = []
-  const check = (n: El) => {
-    const style = attrs(n).style
-    if (style === undefined || styleGrammar(style)) return
-    if (STYLE_EXCEPTIONS.some((e) => e.allows(n) && e.style.test(style))) return
-    problems.push(`inline style not allowed: <${n.tagName} style="${style}">`)
-  }
-  const visit = (n: El) => {
-    if (!n.tagName) return
-    if (n.tagName === 'style') problems.push('<style> element in page content')
-    check(n)
-    for (const c of n.childNodes ?? []) visit(c)
-  }
-  visit(root)
-  for (let n = root.parentNode; n?.tagName; n = n.parentNode) check(n)
-  return problems
-}
-
 /** A label line placed before a block: tabs show one block at a time, a copy shows them all. */
 const label = (text: string, parent: El) => element('p', parent, [element('strong', parent, [text.trim()])])
-
-function hidden(node: El): boolean {
-  const a = attrs(node)
-  // Inline styles are not interpreted here: checkStyles() fails the build
-  // on any style that could change visibility. An inactive tab panel's
-  // display:none is allowed there; the copy shows every tab under its label.
-  return 'hidden' in a || 'inert' in a || a['aria-hidden'] === 'true' || (a.type ?? '').trim().toLowerCase() === 'hidden' ||
-    classes(node).some((c) => SKIP_CLASS.includes(c))
-}
 
 function find(node: El, test: (n: El) => boolean): El | null {
   if (node.tagName && test(node)) return node
@@ -162,132 +121,176 @@ function* findAll(node: El, test: (n: El) => boolean): Generator<El> {
   }
 }
 
+// Inline styles allowed inside page content and on its ancestors. Rather than
+// interpret CSS, a style must be custom properties with plain values, or one
+// of the literal forms VitePress and our components emit (listed from the
+// 34 built pages):
+//   div  style="position:relative;"                 (VitePress content wrapper)
+//   div[role=tabpanel] style="display:none;"        (McpSetup's inactive tabs, v-show)
+//   span style="--shiki-light:#RRGGBB;--shiki-dark:#RRGGBB;" (Shiki colours, inside code)
+// Checked one declaration at a time (split on ;), so the regex cannot backtrack.
+const STYLE_DECL = /^\s*--[A-Za-z0-9_-]+\s*:[A-Za-z0-9.% -]*$/
+const styleGrammar = (style: string) => style.split(';').every((d) => d.trim() === '' || STYLE_DECL.test(d))
+const STYLE_EXCEPTIONS: { allows: (n: El) => boolean; style: RegExp }[] = [
+  { allows: (n) => n.tagName === 'div', style: /^position:relative;$/ },
+  { allows: (n) => n.tagName === 'div' && attrs(n).role === 'tabpanel', style: /^display:none;$/ },
+  { allows: (n) => n.tagName === 'span', style: /^--shiki-light:#[0-9A-Fa-f]{6};--shiki-dark:#[0-9A-Fa-f]{6};$/ },
+]
+
+function styleProblem(n: El): string | null {
+  const style = attrs(n).style
+  if (style === undefined || styleGrammar(style)) return null
+  if (STYLE_EXCEPTIONS.some((e) => e.allows(n) && e.style.test(style))) return null
+  return `inline style not allowed: <${n.tagName} style="${style}">`
+}
+
+function hiddenProblem(n: El): string | null {
+  const a = attrs(n)
+  if ('hidden' in a || 'inert' in a || a['aria-hidden'] === 'true' || (a.type ?? '').trim().toLowerCase() === 'hidden') {
+    return `hidden element not supported: <${n.tagName}>`
+  }
+  return null
+}
+
+const BLOCK_IN_CELL = new Set(['pre', 'ul', 'ol', 'blockquote', 'p', 'div', 'table', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
+const ALLOWED_ROLES: Record<string, (n: El, tabIds: Set<string>) => boolean> = {
+  tablist: (n) => n.tagName === 'div',
+  tab: (n) => n.tagName === 'button' && /^mcp-tab-[\w-]+$/.test(attrs(n).id ?? ''),
+  tabpanel: (n, tabIds) => n.tagName === 'div' && tabIds.has(attrs(n)['aria-labelledby'] ?? ''),
+}
+
 /**
- * Resolves a link against the page. Only web and mail links survive; any
- * other scheme (javascript:, data: ...) and in-page `#` links lose their link
- * and keep their text. Characters that could end or break a Markdown
- * destination are percent-encoded.
+ * Markup the converter does not handle, as messages; empty when the content
+ * and its ancestors hold only what the built docs contain.
+ */
+export function checkSupported(root: El): string[] {
+  const problems: string[] = []
+  const add = (p: string | null) => p && problems.push(p)
+  for (let n = root.parentNode; n?.tagName; n = n.parentNode) {
+    add(styleProblem(n))
+    add(hiddenProblem(n))
+  }
+  const tabIds = new Set([...findAll(root, (n) => attrs(n).role === 'tab')].map((n) => attrs(n).id ?? ''))
+  const inside = (n: El, test: (m: El) => boolean) => {
+    for (let m = n.parentNode; m && m !== root.parentNode; m = m.parentNode) if (m.tagName && test(m)) return true
+    return false
+  }
+  for (const n of [root, ...findAll(root, () => true)]) {
+    const t = n.tagName!
+    const a = attrs(n)
+    add(styleProblem(n))
+    add(hiddenProblem(n))
+    if (!SUPPORTED_TAGS.has(t)) add(`unsupported element: <${t}>`)
+    if (a.role && !ALLOWED_ROLES[a.role]?.(n, tabIds)) add(`unsupported role="${a.role}" on <${t}>`)
+    if (t === 'button' && !(classes(n).some((c) => ['copy', 'btn-copy'].includes(c)) || a.role === 'tab')) {
+      add('unsupported <button>: only copy buttons and McpSetup tabs')
+    }
+    if (t === 'input' && !(a.type === 'radio' && inside(n, (m) => classes(m).includes('tabs')))) add('unsupported <input>: only code-group tab radios')
+    if (t === 'br') {
+      if (inside(n, (m) => /^h[1-6]$/.test(m.tagName!))) add('line break inside a heading')
+      else if (n.parentNode?.tagName !== 'p') add(`unsupported <br> inside <${n.parentNode?.tagName}>`)
+    }
+    if (t === 'a') {
+      const href = (a.href ?? '').trim()
+      if (!(href.startsWith('#') || /^https?:\/\//i.test(href) || /^mailto:/i.test(href) || /^\/(?!\/)/.test(href))) {
+        add(`unsupported link: <a href="${a.href ?? ''}">`)
+      }
+    }
+    if (t === 'pre') {
+      const parent = n.parentNode!
+      const code = elements(n)
+      if (highlighted(parent)) {
+        if (code.length !== 1 || code[0].tagName !== 'code' || classes(code[0]).length) add('unsupported <pre>: a highlighted block holds one plain <code>')
+        else if (!findAll(code[0], (m) => m.tagName !== 'span').next().done) add('unsupported markup inside highlighted code')
+      } else if (classes(parent).includes('code-block-wrap')) {
+        if (code.length) add('unsupported markup inside a component <pre>')
+      } else {
+        add('unsupported <pre> outside a highlighted block or component code sample')
+      }
+    }
+    if (highlighted(n)) {
+      const kids = elements(n)
+      const ok = kids.filter((k) => k.tagName === 'pre').length === 1 &&
+        kids.every((k) => k.tagName === 'pre' || (k.tagName === 'button' && classes(k).includes('copy')) ||
+          (k.tagName === 'span' && classes(k).includes('lang')))
+      if (!ok) add('unsupported highlighted block: one <pre> plus copy button and language badge')
+    }
+    if (classes(n).includes('vp-code-group')) {
+      const tabs = find(n, (m) => classes(m).includes('tabs'))
+      const blocks = find(n, (m) => classes(m).includes('blocks'))
+      const labels = tabs ? elements(tabs).filter((m) => m.tagName === 'label') : []
+      const items = blocks ? elements(blocks) : []
+      if (!labels.length || labels.length !== items.length || !items.every(highlighted)) {
+        add('unsupported code group: one label per highlighted block')
+      }
+    }
+    if (t === 'table') {
+      if (!find(n, (m) => m.tagName === 'thead')) add('unsupported table: no header row')
+      if (find(n, (m) => 'colspan' in attrs(m) || 'rowspan' in attrs(m))) add('unsupported table: merged cells')
+      for (const cell of findAll(n, (m) => m.tagName === 'td' || m.tagName === 'th')) {
+        if (find(cell, (m) => BLOCK_IN_CELL.has(m.tagName!))) add('unsupported table: block content in a cell')
+        if (textOf(cell).includes('|')) add('unsupported table: "|" in a cell')
+      }
+    }
+  }
+  return [...new Set(problems)]
+}
+
+// Elements the 34 built pages contain inside their content.
+const SUPPORTED_TAGS = new Set(['div', 'p', 'span', 'a', 'strong', 'em', 'code', 'pre', 'br', 'hr',
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'table', 'thead', 'tbody', 'tr', 'th', 'td',
+  'button', 'input', 'label', 'article'])
+
+/**
+ * Resolves a link against the page and percent-encodes characters that could
+ * end or break a Markdown destination. In-page `#` links keep their text only.
+ * checkSupported() fails any link that is not #, site-relative (/...),
+ * http(s) or mailto, so no other scheme reaches this.
  */
 export function linkTarget(href: string | undefined, pageUrl: string): string | null {
   if (!href || href.trim().startsWith('#')) return null
-  let url: URL
-  try {
-    url = new URL(href.trim(), pageUrl)
-  } catch {
-    return null
-  }
-  if (!['http:', 'https:', 'mailto:'].includes(url.protocol)) return null
-  return url.href.replace(/[()<>\\\s]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))
+  return new URL(href.trim(), pageUrl).href.replace(/[()<>\\\s]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'))
 }
 
-// VitePress-specific blocks, rewritten into plain HTML that turndown knows.
-// `cleanChild` cleans an element that is kept as it is, like any other.
+/** A fenced code block for turndown: <pre><code class="language-x">. */
+const codeBlock = (text: string, lang: string | undefined, parent: El) =>
+  element('pre', parent, [element('code', parent, [text], lang ? { class: `language-${lang}` } : {})])
+
+// VitePress blocks, rewritten into plain HTML that turndown knows.
 function rewrite(child: El, parent: El, cleanChild: (el: El) => void): El[] | null {
   const cls = classes(child)
   // Mermaid diagrams render in the browser from data-mermaid: keep the source.
   if (cls.includes('mermaid-diagram')) {
-    let source = attrs(child)['data-mermaid'] ?? ''
+    let source: string
     try {
-      source = decodeURIComponent(source)
-    } catch {}
-    return [element('pre', parent, [element('code', parent, [source], { class: 'language-mermaid' })])]
-  }
-  // Any <pre> (a component's config sample, a plain pre>code, the pre of a
-  // highlighted block) is converted through textOf, so <br> is a line break
-  // and hidden or skipped parts stay out. A language-x class on the pre, its
-  // code or the highlighted block around it is kept.
-  if (child.tagName === 'pre') {
-    const code = (child.childNodes ?? []).find((n) => n.tagName === 'code')
-    const langOf = (n: El | undefined) => n && classes(n).map((c) => /^language-(\S+)$/.exec(c)?.[1]).find(Boolean)
-    const lang = langOf(code) ?? langOf(child)
-    return [element('pre', parent, [element('code', parent, [textOf(child)], lang ? { class: `language-${lang}` } : {})])]
-  }
-  // Highlighted code: <div class="language-x"><pre><code>. Give the code
-  // element the language class turndown's fenced rule reads.
-  const lang = cls.map((c) => /^language-(\S+)$/.exec(c)?.[1]).find(Boolean)
-  if (lang) {
-    // Give every pre>code inside the block the language, then let the block
-    // be cleaned like any other element: hidden and skipped parts stay out,
-    // and every visible pre and prose in it is kept.
-    for (const code of findAll(child, (n) => n.tagName === 'code' && n.parentNode?.tagName === 'pre')) {
-      if (!classes(code).some((c) => c.startsWith('language-'))) {
-        // Added to the existing classes, which may matter (a class that hides).
-        const rest = (code.attrs ?? []).filter((a) => a.name !== 'class')
-        code.attrs = [...rest, { name: 'class', value: [...classes(code), `language-${lang}`].join(' ') }]
-      }
+      source = decodeURIComponent(attrs(child)['data-mermaid'] ?? '')
+    } catch {
+      throw new Error('mermaid diagram with a malformed data-mermaid attribute')
     }
-    return null
+    return [codeBlock(source, 'mermaid', parent)]
   }
+  // A highlighted block's <pre> takes the block's language; McpSetup's
+  // config samples are plain <pre>.
+  if (child.tagName === 'pre') return [codeBlock(textOf(child), langOf(child.parentNode!), parent)]
   // Code group: each block gets its tab label on the line before it.
   if (cls.includes('vp-code-group')) {
-    const tabs = find(child, (n) => classes(n).includes('tabs'))
-    // A label that is hidden, or inside something hidden, labels nothing.
-    const shown = (n: El) => {
-      for (let m: El | null | undefined = n; m && m !== child; m = m.parentNode) {
-        if (hidden(m) || SKIP.has(m.tagName ?? '')) return false
-      }
-      return true
-    }
-    const labels = (tabs?.childNodes ?? []).filter((n) => n.tagName === 'label').map((n) => (shown(n) ? labelOf(n) : ''))
-    const blocks = (find(child, (n) => classes(n).includes('blocks'))?.childNodes ?? []).filter((n) => n.tagName)
-    const out: El[] = []
-    blocks.forEach((b, i) => {
-      // Blocks pair with tabs by position, as VitePress pairs them. A block
-      // that is hidden, or sits in a hidden wrapper inside the group,
-      // publishes nothing, its label included.
-      for (let n: El | null | undefined = b; n && n !== child; n = n.parentNode) {
-        if (hidden(n) || SKIP.has(n.tagName ?? '')) return
-      }
-      if (labels[i]) out.push(label(labels[i], parent))
-      const rewritten = rewrite(b, parent, cleanChild)
-      if (rewritten) out.push(...rewritten)
-      else {
-        // Clean the block itself, not only its children: a wrapper holds it.
-        const wrapper = element('div', parent, [b])
-        cleanChild(wrapper)
-        out.push(...(wrapper.childNodes ?? []).map((c) => Object.assign(c, { parentNode: parent })))
-      }
-    })
-    return out
+    const labels = elements(find(child, (n) => classes(n).includes('tabs'))!).filter((n) => n.tagName === 'label')
+    const blocks = elements(find(child, (n) => classes(n).includes('blocks'))!)
+    const wrapper = element('div', parent, blocks.flatMap((b, i) => [label(textOf(labels[i]), parent), b]))
+    cleanChild(wrapper)
+    return (wrapper.childNodes ?? []).map((c) => Object.assign(c, { parentNode: parent }))
   }
   return null
 }
 
 type Context = {
   pageUrl: string
-  leftovers: string[]
-  /** Label of a tab panel, from the tab that names it by id. */
-  tabLabel: (panel: El) => string | null
+  problems: string[]
+  /** Tab label by tab id (McpSetup), for the panel that names it. */
+  tabs: Map<string, string>
 }
 
-/**
- * Tab panels are labelled by the tab that points at them: the panel's
- * aria-labelledby names the tab, or the tab's aria-controls names the panel.
- */
-function tabLabels(document: El): Context['tabLabel'] {
-  const byTabId = new Map<string, string>()
-  const byPanelId = new Map<string, string>()
-  for (const tab of findAll(document, (n) => attrs(n).role === 'tab')) {
-    // A tab that is hidden, or inside something hidden or skipped (the tab
-    // itself is a button, which is skipped as a control), labels nothing.
-    let shown = !hidden(tab)
-    for (let n: El | null | undefined = tab.parentNode; n?.tagName; n = n.parentNode) {
-      if (hidden(n) || SKIP.has(n.tagName)) shown = false
-    }
-    if (!shown) continue
-    const a = attrs(tab)
-    const text = labelOf(tab).trim()
-    if (a.id) byTabId.set(a.id, text)
-    if (a['aria-controls']) byPanelId.set(a['aria-controls'], text)
-  }
-  return (panel) => {
-    const a = attrs(panel)
-    if (a.role !== 'tabpanel') return null
-    return byTabId.get(a['aria-labelledby'] ?? '') ?? byPanelId.get(a.id ?? '') ?? null
-  }
-}
-
-/** Cleans the tree in place, before any Markdown is written. Inside code the markup is copied as it is. */
+/** Cleans the tree in place, before any Markdown is written. */
 function clean(node: El, ctx: Context, inCode = false): void {
   const out: El[] = []
   for (const child of node.childNodes ?? []) {
@@ -295,26 +298,14 @@ function clean(node: El, ctx: Context, inCode = false): void {
       if (child.nodeName === '#text') out.push(child)
       continue
     }
-    if (hidden(child) || SKIP.has(child.tagName)) continue
-    const tab = ctx.tabLabel(child)
-    if (tab) out.push(label(tab, node))
+    if (SKIP.has(child.tagName) || classes(child).some((c) => SKIP_CLASS.includes(c))) continue
+    if (attrs(child).role === 'tabpanel') out.push(label(ctx.tabs.get(attrs(child)['aria-labelledby'] ?? '') ?? '', node))
     const rewritten = rewrite(child, node, (el) => clean(el, ctx, inCode))
     if (rewritten) {
       out.push(...rewritten)
       continue
     }
-    clean(child, ctx, inCode || ['pre', 'code', 'kbd', 'samp'].includes(child.tagName))
-    // Images keep a resolved web address (alt text may be empty), or are
-    // dropped and leave their alt text.
-    if (child.tagName === 'img') {
-      const { alt = '', src } = attrs(child)
-      const target = linkTarget(src, ctx.pageUrl)
-      if (!target) {
-        if (alt.trim()) out.push(textNode(alt, node))
-        continue
-      }
-      child.attrs = [{ name: 'alt', value: alt }, { name: 'src', value: target }]
-    }
+    clean(child, ctx, inCode || child.tagName === 'code')
     if (child.tagName === 'a') {
       const target = linkTarget(attrs(child).href, ctx.pageUrl)
       if (!target) {
@@ -327,14 +318,14 @@ function clean(node: El, ctx: Context, inCode = false): void {
   }
   node.childNodes = out
   // A ::: line that reached the page as text is a container VitePress did
-  // not render (a typo in its name). This reads parse5 text nodes outside
-  // code. Literal {{ }} is not checked: Vue compiles every interpolation in
-  // prose, so braces that survive were made literal on purpose (v-pre).
+  // not render (a typo in its name). Literal {{ }} is not checked: Vue
+  // compiles every interpolation in prose, so braces that survive were made
+  // literal on purpose (v-pre).
   if (!inCode) {
     for (const c of node.childNodes) {
       if (c.nodeName !== '#text') continue
       const t = c.value ?? ''
-      if (/^\s*:::/m.test(t)) ctx.leftovers.push(`::: container: ${t.trim().slice(0, 60)}`)
+      if (/^\s*:::/m.test(t)) ctx.problems.push(`unrendered ::: container: ${t.trim().slice(0, 60)}`)
     }
   }
 }
@@ -346,29 +337,15 @@ function service(): TurndownService {
   // as an HTML tag. turndown's own escape already handles backslashes.
   const escape = td.escape.bind(td)
   td.escape = (text: string) => escape(text).split('<').join('\\<')
-  // Tables keep their columns. A cell is one line, and a `|` in it, code
-  // included, becomes `\|` so it does not split the cell. Backslashes stay
-  // as they are: GFM turns exactly `\|` back into `|` before reading the cell,
-  // so `a\|b` written as `a\\|b` reads as `a\|b` again.
-  td.use([tables, strikethrough])
+  // Tables keep their columns, one line per cell (checkSupported() allows
+  // only inline content without "|" in cells).
+  td.use(tables)
   td.addRule('tableCell', {
     filter: ['th', 'td'],
     replacement: (content, node) => {
       const first = node.parentNode?.firstElementChild === node
-      return (first ? '| ' : ' ') + content.replace(/\s*\n+\s*/g, ' ').split('|').join('\\|').trim() + ' |'
+      return (first ? '| ' : ' ') + content.replace(/\s*\n+\s*/g, ' ').trim() + ' |'
     },
-  })
-  // A table with merged cells, or code blocks in cells, has no GFM form;
-  // keep it as (cleaned) HTML so no column, cell or line is lost.
-  td.addRule('spannedTable', {
-    // Multi-line code, lists or quotes in a cell have no GFM form either.
-    filter: (node) => node.nodeName === 'TABLE' && Boolean(node.querySelector('[colspan], [rowspan], pre, ul, ol, blockquote')),
-    replacement: (_content, node) => '\n\n' + (node as HTMLElement).outerHTML + '\n\n',
-  })
-  // A line break inside a heading would end the ATX heading early.
-  td.addRule('headingBreak', {
-    filter: (node) => node.nodeName === 'BR' && /^H[1-6]$/.test(node.parentNode?.nodeName ?? ''),
-    replacement: () => ' ',
   })
   return td
 }
@@ -376,22 +353,17 @@ function service(): TurndownService {
 /**
  * The page's content as Markdown, without the agent block: the VitePress doc
  * container (`.vp-doc`), or the page container for `layout: page` pages.
+ * `problems` lists unsupported markup; generate() and verifyDist() fail on it.
  */
-export function htmlToMarkdown(html: string, pageUrl: string): { markdown: string; leftovers: string[] } {
+export function htmlToMarkdown(html: string, pageUrl: string): { markdown: string; problems: string[] } {
   const document = parse(html) as unknown as El
-  const root = find(document, (n) => classes(n).includes('vp-doc')) ??
-    find(document, (n) => classes(n).includes('VPPage')) ??
-    find(document, (n) => n.tagName === 'main')
-  if (!root) throw new Error('no content container (.vp-doc, .VPPage or main)')
-  // The container, or anything around it, may be hidden, not only what it
-  // holds: then the page publishes nothing (and the build check fails).
-  for (let n: El | null | undefined = root; n?.tagName; n = n.parentNode) {
-    if (hidden(n)) return { markdown: '\n', leftovers: [] }
-  }
-  const leftovers: string[] = checkStyles(root)
-  clean(root, { pageUrl, leftovers, tabLabel: tabLabels(document) })
+  const root = find(document, (n) => classes(n).includes('vp-doc')) ?? find(document, (n) => classes(n).includes('VPPage'))
+  if (!root) return { markdown: '\n', problems: ['no content container (.vp-doc or .VPPage)'] }
+  const problems = checkSupported(root)
+  const tabs = new Map([...findAll(root, (n) => attrs(n).role === 'tab')].map((n) => [attrs(n).id ?? '', textOf(n).trim()]))
+  clean(root, { pageUrl, problems, tabs })
   const markdown = service().turndown(serialize(root as never)).trim() + '\n'
-  return { markdown, leftovers }
+  return { markdown, problems }
 }
 
 // ---------------------------------------------------------------------------
@@ -435,7 +407,7 @@ export function builtPages(distDir: string): string[] {
   return pages
 }
 
-/** Writes the copies; returns the pages written. Fails on leftover VitePress syntax. */
+/** Writes the copies; returns the pages written. Fails on unsupported markup or leftover VitePress syntax. */
 export function generate(distDir: string): string[] {
   const pages = builtPages(distDir)
   const problems: string[] = []
@@ -447,9 +419,9 @@ export function generate(distDir: string): string[] {
       problems.push(`${page}: truncated, no closing </html>`)
       continue
     }
-    const { markdown, leftovers } = htmlToMarkdown(html, url)
-    for (const l of leftovers) problems.push(`${page}: leftover ${l}`)
-    writeFileSync(join(distDir, copy), AGENT_BLOCK + '\n' + markdown)
+    const converted = htmlToMarkdown(html, url)
+    for (const p of converted.problems) problems.push(`${page}: ${p}`)
+    writeFileSync(join(distDir, copy), AGENT_BLOCK + '\n' + converted.markdown)
   }
   if (problems.length) throw new Error(problems.join('\n'))
   return pages
@@ -490,7 +462,7 @@ export function verifyDist(distDir: string, sources?: string[]): string[] {
     const html = readFileSync(join(distDir, page), 'utf8')
     if (!complete(html)) problems.push(`${page}: truncated, no closing </html>`)
     const converted = htmlToMarkdown(html, pageOf(page).url)
-    for (const l of converted.leftovers) problems.push(`${page}: leftover ${l}`)
+    for (const p of converted.problems) problems.push(`${page}: ${p}`)
     const expected = AGENT_BLOCK + '\n' + converted.markdown
     if (text !== expected) problems.push(`/${copy}: differs from its page ${page} (stale or truncated)`)
   }
