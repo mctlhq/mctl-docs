@@ -97,38 +97,50 @@ function element(tagName: string, parentNode: El, children: (El | string)[], att
   return el
 }
 
+// Inline styles allowed inside page content and on its ancestors. Rather than
+// interpret CSS, a style must be custom properties with plain values, or one
+// of the literal forms VitePress and our components emit (listed from the
+// 34 built pages):
+//   div  style="position:relative;"                 (VitePress content wrapper)
+//   div[role=tabpanel] style="display:none;"        (McpSetup's inactive tabs, v-show)
+//   span style="--shiki-light:#RRGGBB;--shiki-dark:#RRGGBB;" (Shiki colours, inside code)
+// Anything else fails the build with the element and its style.
+const STYLE_GRAMMAR = /^\s*(?:--[A-Za-z0-9_-]+\s*:\s*[A-Za-z0-9.% -]*(?:;\s*|$))*$/
+const STYLE_EXCEPTIONS: { allows: (n: El) => boolean; style: RegExp }[] = [
+  { allows: (n) => n.tagName === 'div', style: /^position:relative;$/ },
+  { allows: (n) => n.tagName === 'div' && attrs(n).role === 'tabpanel', style: /^display:none;$/ },
+  { allows: (n) => n.tagName === 'span', style: /^--shiki-light:#[0-9A-Fa-f]{6};--shiki-dark:#[0-9A-Fa-f]{6};$/ },
+]
+
+/** Problems with inline styles and <style> elements in the content and around it. */
+export function checkStyles(root: El): string[] {
+  const problems: string[] = []
+  const check = (n: El) => {
+    const style = attrs(n).style
+    if (style === undefined || STYLE_GRAMMAR.test(style)) return
+    if (STYLE_EXCEPTIONS.some((e) => e.allows(n) && e.style.test(style))) return
+    problems.push(`inline style not allowed: <${n.tagName} style="${style}">`)
+  }
+  const visit = (n: El) => {
+    if (!n.tagName) return
+    if (n.tagName === 'style') problems.push('<style> element in page content')
+    check(n)
+    for (const c of n.childNodes ?? []) visit(c)
+  }
+  visit(root)
+  for (let n = root.parentNode; n?.tagName; n = n.parentNode) check(n)
+  return problems
+}
+
 /** A label line placed before a block: tabs show one block at a time, a copy shows them all. */
 const label = (text: string, parent: El) => element('p', parent, [element('strong', parent, [text.trim()])])
 
-/**
- * The value an inline style gives a property, as the browser resolves it:
- * the last declaration wins, unless an earlier one is !important.
- */
-export function styleValue(style: string, property: string): string | null {
-  let value: string | null = null
-  let important = false
-  for (const decl of style.split(';')) {
-    const at = decl.indexOf(':')
-    if (at < 0 || decl.slice(0, at).trim().toLowerCase() !== property) continue
-    const raw = decl.slice(at + 1).trim()
-    const imp = /!\s*important$/i.test(raw)
-    if (important && !imp) continue
-    value = raw.replace(/!\s*important$/i, '').trim().toLowerCase()
-    important = imp
-  }
-  return value
-}
-
 function hidden(node: El): boolean {
   const a = attrs(node)
-  // Inline styles that hide content: v-show="false" renders display:none.
-  // An inactive tab panel (display:none on role=tabpanel) is the exception:
-  // the copy shows every tab, each under its label.
-  const style = a.style ?? ''
-  const displayNone = styleValue(style, 'display') === 'none' && a.role !== 'tabpanel'
-  const invisible = ['hidden', 'collapse'].includes(styleValue(style, 'visibility') ?? '') ||
-    styleValue(style, 'content-visibility') === 'hidden'
-  return displayNone || invisible || 'hidden' in a || 'inert' in a || a['aria-hidden'] === 'true' || (a.type ?? '').trim().toLowerCase() === 'hidden' ||
+  // Inline styles are not interpreted here: checkStyles() fails the build
+  // on any style that could change visibility. An inactive tab panel's
+  // display:none is allowed there; the copy shows every tab under its label.
+  return 'hidden' in a || 'inert' in a || a['aria-hidden'] === 'true' || (a.type ?? '').trim().toLowerCase() === 'hidden' ||
     classes(node).some((c) => SKIP_CLASS.includes(c))
 }
 
@@ -182,19 +194,15 @@ function rewrite(child: El, parent: El, cleanChild: (el: El) => void): El[] | nu
   // element the language class turndown's fenced rule reads.
   const lang = cls.map((c) => /^language-(\S+)$/.exec(c)?.[1]).find(Boolean)
   if (lang) {
-    // Every visible code element: neither it nor anything between it and
-    // the block is hidden or skipped.
-    const visible = (code: El) => {
-      for (let n: El | null | undefined = code; n && n !== child; n = n.parentNode) {
-        if (hidden(n) || SKIP.has(n.tagName ?? '')) return false
+    // Give every pre>code inside the block the language, then let the block
+    // be cleaned like any other element: hidden and skipped parts stay out,
+    // and every visible pre and prose in it is kept.
+    for (const code of findAll(child, (n) => n.tagName === 'code' && n.parentNode?.tagName === 'pre')) {
+      if (!classes(code).some((c) => c.startsWith('language-'))) {
+        code.attrs = [...(code.attrs ?? []).filter((a) => a.name !== 'class'), { name: 'class', value: `language-${lang}` }]
       }
-      return true
     }
-    const codes = [...findAll(child, (n) => n.tagName === 'code' && n.parentNode?.tagName === 'pre')]
-    if (codes.length) {
-      return codes.filter(visible)
-        .map((code) => element('pre', parent, [element('code', parent, [textOf(code)], { class: `language-${lang}` })]))
-    }
+    return null
   }
   // Any other <pre> (a component's config sample, a plain pre>code) is
   // converted through textOf too, so <br> is a line break and hidden or
@@ -207,7 +215,12 @@ function rewrite(child: El, parent: El, cleanChild: (el: El) => void): El[] | nu
   // Code group: each block gets its tab label on the line before it.
   if (cls.includes('vp-code-group')) {
     const tabs = find(child, (n) => classes(n).includes('tabs'))
-    const labels = (tabs?.childNodes ?? []).filter((n) => n.tagName === 'label').map((n) => labelOf(n))
+    // A label that is hidden, or inside something hidden, labels nothing.
+    const shown = (n: El) => {
+      for (let m: El | null | undefined = n; m && m !== child; m = m.parentNode) if (hidden(m)) return false
+      return true
+    }
+    const labels = (tabs?.childNodes ?? []).filter((n) => n.tagName === 'label').map((n) => (shown(n) ? labelOf(n) : ''))
     const blocks = (find(child, (n) => classes(n).includes('blocks'))?.childNodes ?? []).filter((n) => n.tagName)
     const out: El[] = []
     blocks.forEach((b, i) => {
@@ -334,10 +347,11 @@ function service(): TurndownService {
       return (first ? '| ' : ' ') + content.replace(/\s*\n+\s*/g, ' ').split('|').join('\\|').trim() + ' |'
     },
   })
-  // A table with merged cells has no GFM form; keep it as (cleaned) HTML so
-  // no column or cell is lost.
+  // A table with merged cells, or code blocks in cells, has no GFM form;
+  // keep it as (cleaned) HTML so no column, cell or line is lost.
   td.addRule('spannedTable', {
-    filter: (node) => node.nodeName === 'TABLE' && Boolean(node.querySelector('[colspan], [rowspan]')),
+    // Multi-line code in a cell has no GFM form either.
+    filter: (node) => node.nodeName === 'TABLE' && Boolean(node.querySelector('[colspan], [rowspan], pre')),
     replacement: (_content, node) => '\n\n' + (node as HTMLElement).outerHTML + '\n\n',
   })
   // A line break inside a heading would end the ATX heading early.
@@ -363,7 +377,7 @@ export function htmlToMarkdown(html: string, pageUrl: string): { markdown: strin
   for (let n: El | null | undefined = root; n?.tagName; n = n.parentNode) {
     if (hidden(n)) return { markdown: '\n', leftovers: [] }
   }
-  const leftovers: string[] = []
+  const leftovers: string[] = checkStyles(root)
   clean(root, { pageUrl, leftovers, tabLabel: tabLabels(document) })
   const markdown = service().turndown(serialize(root as never)).trim() + '\n'
   return { markdown, leftovers }

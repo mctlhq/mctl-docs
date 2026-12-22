@@ -98,7 +98,7 @@ const tabs = [
           <code>{{ MCP_ENDPOINT }}</code>
           <button class="btn-copy" :class="{ copied: copied['endpoint'] }" @click="copy('endpoint', MCP_ENDPOINT)">{{ copied['endpoint'] ? 'copied!' : 'copy' }}</button>
         </div>
-        <p class="auth-hint" style="margin-top:1rem">
+        <p class="auth-hint auth-hint-gap">
           Access requires membership in a team workspace.<br>
           Need a workspace? <a href="https://mctl.ai/contact/">Request an invitation</a>.
         </p>
@@ -281,6 +281,10 @@ const tabs = [
   color: var(--surface-fg-subtle, #7d828b);
   line-height: 1.5;
   margin: 0 0 1rem;
+}
+
+.auth-hint-gap {
+  margin-top: 1rem;
 }
 
 .auth-hint a {

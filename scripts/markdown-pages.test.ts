@@ -9,7 +9,6 @@ import {
   builtPages,
   checkCopy,
   complete,
-  styleValue,
   generate,
   htmlToMarkdown,
   linkTarget,
@@ -158,11 +157,43 @@ describe('htmlToMarkdown', () => {
     expect(out).toBe('# T\n\np\n')
   })
 
-  test('inline style follows CSS precedence: last declaration wins, !important first', () => {
-    expect(styleValue('display:none;display:block', 'display')).toBe('block')
-    expect(styleValue('display:none !important; display:block', 'display')).toBe('none')
-    expect(md('<h1>T</h1><p style="display:none;display:block">shown</p><p style="display:block;display:none">gone</p>'))
-      .toBe('# T\n\nshown\n')
+  test('inline styles are not interpreted: only the strict grammar and the listed literal forms pass', () => {
+    const problems = (content: string, outer = '') =>
+      htmlToMarkdown(`<html><body${outer}><main><div class="vp-doc">${content}</div></main></body></html>`, PAGE).leftovers
+    // Allowed: custom properties with plain values, and the literal forms VitePress and McpSetup emit.
+    expect(problems('<h1 style="--gap: 1.5rem; --w:50%">T</h1><div style="position:relative;"></div>' +
+      '<div role="tabpanel" style="display:none;"></div><pre><code><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8;">x</span></code></pre>' +
+      '<div role="tabpanel" style=""></div>')).toEqual([])
+    // Anything else fails, whatever it would do in a browser.
+    expect(problems('<p style="display:none;display:block">a</p><p style="visibility:hidden">b</p>' +
+      '<div style="display:none;">c</div><p style="--c: url(x)">d</p><style>p{}</style>')).toEqual([
+      'inline style not allowed: <p style="display:none;display:block">',
+      'inline style not allowed: <p style="visibility:hidden">',
+      'inline style not allowed: <div style="display:none;">',
+      'inline style not allowed: <p style="--c: url(x)">',
+      '<style> element in page content',
+    ])
+    // Ancestors of the content container are checked too.
+    expect(problems('<h1>T</h1>', ' style="content-visibility:hidden"')).toEqual([
+      'inline style not allowed: <body style="content-visibility:hidden">',
+    ])
+  })
+
+  test('a highlighted wrapper keeps bare pre blocks and prose next to its code', () => {
+    const out = md('<h1>T</h1><div class="language-sh"><button class="copy"></button><span class="lang">sh</span>' +
+      '<pre><code>one</code></pre><pre>two</pre><p>Note</p></div>')
+    expect(out).toBe('# T\n\n```sh\none\n```\n\n```\ntwo\n```\n\nNote\n')
+  })
+
+  test('a hidden code-group label labels nothing', () => {
+    const out = md('<h1>T</h1><div class="vp-code-group"><div class="tabs"><label hidden>Private</label></div><div class="blocks">' +
+      '<div class="language-sh"><pre><code>x</code></pre></div></div></div>')
+    expect(out).toBe('# T\n\n```sh\nx\n```\n')
+  })
+
+  test('a table with a code block in a cell stays HTML, lines intact', () => {
+    const out = md('<h1>T</h1><table><thead><tr><th>Cmd</th></tr></thead><tbody><tr><td><pre><code>echo one\necho two</code></pre></td></tr></tbody></table>')
+    expect(out).toBe('# T\n\n<table><thead><tr><th>Cmd</th></tr></thead><tbody><tr><td><pre><code>echo one\necho two</code></pre></td></tr></tbody></table>\n')
   })
 
   test('a table with merged cells stays HTML', () => {
@@ -256,24 +287,17 @@ describe('htmlToMarkdown', () => {
     expect(markdown).toContain('{{ name }}')
   })
 
-  test('visibility:hidden|collapse and content-visibility:hidden hide; the tab-panel exception is display:none only', () => {
-    const out = md('<h1>T</h1><p style="visibility: hidden">a</p><p style="VISIBILITY:collapse">b</p>' +
-      '<p style="content-visibility:hidden;">c</p><div role="tabpanel" style="visibility:hidden"><p>d</p></div><p>e</p>')
-    expect(out).toBe('# T\n\ne\n')
-  })
-
   test('a code block whose code or a wrapper inside the block is hidden publishes nothing', () => {
     const out = md('<h1>T</h1><div class="language-bash"><pre hidden><code>private</code></pre></div>' +
-      '<div class="language-bash"><div style="display:none"><pre><code>private too</code></pre></div></div>' +
+      '<div class="language-bash"><div hidden><pre><code>private too</code></pre></div></div>' +
       '<div class="language-bash"><pre><code>public</code></pre></div>')
     expect(out).toBe('# T\n\n```bash\npublic\n```\n')
   })
 
-  test('hidden parts stay out of code and of the page; display:none hides except an inactive tab panel', () => {
+  test('hidden parts stay out of code; an inactive tab panel (display:none) is published', () => {
     const out = md('<h1>T</h1><pre>public<span hidden>private</span></pre>' +
-      '<div style="color: red; display:none"><p>v-show false</p></div>' +
-      '<div role="tabpanel" style="display:none;"><p>inactive tab</p></div><p style="display: block">shown</p>')
-    expect(out).toBe('# T\n\n```\npublic\n```\n\ninactive tab\n\nshown\n')
+      '<div role="tabpanel" style="display:none;"><p>inactive tab</p></div>')
+    expect(out).toBe('# T\n\n```\npublic\n```\n\ninactive tab\n')
   })
 })
 
