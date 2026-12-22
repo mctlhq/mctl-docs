@@ -167,6 +167,8 @@ describe('htmlToMarkdown', () => {
 
   test('escapes Markdown and < in text; escaped <script> is text', () => {
     expect(md('<h1>T</h1><p>Use &lt;team&gt; and *x*</p>')).toBe('# T\n\nUse \\<team> and \\*x\\*\n')
+    // Tildes in text are not strikethrough; in code they stay as they are.
+    expect(md('<h1>T</h1><p>~~enabled~~ and ~x~ <code>~/.kube</code></p>')).toBe('# T\n\n\\~\\~enabled\\~\\~ and \\~x\\~ `~/.kube`\n')
     // Literal entity text stays literal; & in code is not escaped.
     expect(md('<h1>T</h1><p>Write &amp;lt;team&amp;gt; &amp; more <code>a &amp;&amp; b</code></p>'))
       .toBe('# T\n\nWrite \\&lt;team\\&gt; \\& more `a && b`\n')
@@ -245,6 +247,14 @@ describe('unsupported markup fails', () => {
       'unsupported class="lang" on <span> outside a highlighted block',
       'unsupported class="header-anchor" on <span> outside an empty heading permalink',
       'unsupported class="header-anchor" on <a> outside an empty heading permalink',
+    ])
+  })
+
+  test('attributes on lists, which turndown would drop', () => {
+    expect(problems('<ol start="3" reversed><li>Deploy</li><li value="9">Verify</li></ol><ul class="x"><li>a</li></ul>')).toEqual([
+      'unsupported list attributes: <ol start reversed>',
+      'unsupported list attributes: <li value>',
+      'unsupported list attributes: <ul class>',
     ])
   })
 

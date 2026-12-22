@@ -209,6 +209,11 @@ export function checkSupported(root: El): string[] {
         !textOf(n).split('\u200b').join('').trim())) {
       add(`unsupported class="header-anchor" on <${t}> outside an empty heading permalink`)
     }
+    // The pages' lists are plain <ol>/<ul>/<li>; turndown ignores reversed,
+    // type and value, so any attribute on them fails.
+    if (['ol', 'ul', 'li'].includes(t) && (n.attrs ?? []).length) {
+      add(`unsupported list attributes: <${t} ${(n.attrs ?? []).map((x) => x.name).join(' ')}>`)
+    }
     if (t === 'br') {
       if (inside(n, (m) => /^h[1-6]$/.test(m.tagName!))) add('line break inside a heading')
       else if (n.parentNode?.tagName !== 'p') add(`unsupported <br> inside <${n.parentNode?.tagName}>`)
@@ -376,12 +381,12 @@ function clean(node: El, ctx: Context, inCode = false): void {
 function service(): TurndownService {
   const td = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-',
     emDelimiter: '*', hr: '---' })
-  // turndown leaves `<` and `&` alone; escape them (CommonMark backslash
-  // escapes) so text such as "<team>" never reads as an HTML tag and
-  // "&lt;" never reads as an entity. turndown's own escape already
-  // handles backslashes.
+  // turndown leaves `<`, `&` and `~` alone; escape them (CommonMark backslash
+  // escapes) so text such as "<team>" never reads as an HTML tag, "&lt;"
+  // never as an entity and "~x~" never as GFM strikethrough. turndown's own
+  // escape already handles backslashes.
   const escape = td.escape.bind(td)
-  td.escape = (text: string) => escape(text).split('<').join('\\<').split('&').join('\\&')
+  td.escape = (text: string) => escape(text).split('<').join('\\<').split('&').join('\\&').split('~').join('\\~')
   // Tables keep their columns, one line per cell (checkSupported() allows
   // only inline content without "|" in cells).
   td.use(tables)
