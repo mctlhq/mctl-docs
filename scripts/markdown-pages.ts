@@ -26,6 +26,7 @@ import { join, relative } from 'node:path'
 import { parse, serialize } from 'parse5'
 import TurndownService from 'turndown'
 import { tables } from 'turndown-plugin-gfm'
+import { getMarkdownFiles } from './generate-llms-full'
 
 export const ORIGIN = 'https://docs.mctl.ai'
 
@@ -70,7 +71,7 @@ type El = {
 }
 
 const SKIP = new Set(['script', 'style', 'template', 'noscript', 'svg', 'canvas', 'button', 'input',
-  'textarea', 'select', 'form', 'dialog', 'nav', 'img', 'video', 'iframe', 'object', 'embed'])
+  'textarea', 'select', 'form', 'dialog', 'nav', 'video', 'iframe', 'object', 'embed'])
 // Chrome with no meaning outside the browser: heading permalinks, the code
 // block language badge and copy button.
 const SKIP_CLASS = ['header-anchor', 'lang', 'copy']
@@ -181,7 +182,11 @@ function clean(node: El, pageUrl: string, leftovers: string[], inCode = false): 
       if (child.nodeName === '#text') out.push(child)
       continue
     }
-    if (hidden(child)) continue
+    if (hidden(child)) {
+      // A hidden panel still uses up its tab's label.
+      if (tabLabels.length) tabLabels.shift()
+      continue
+    }
     // A tab list labels the panels that follow it, in order.
     if (attrs(child).role === 'tablist') {
       tabLabels = [...findAll(child, (n) => attrs(n).role === 'tab')].map((n) => textOf(n))
@@ -195,6 +200,16 @@ function clean(node: El, pageUrl: string, leftovers: string[], inCode = false): 
     }
     clean(child, pageUrl, leftovers, inCode || ['pre', 'code'].includes(child.tagName))
     if (tabLabels.length) out.push(label(tabLabels.shift()!, node))
+    // Images keep their alt text and a resolved web address, or are dropped.
+    if (child.tagName === 'img') {
+      const { alt = '', src } = attrs(child)
+      const target = linkTarget(src, pageUrl)
+      if (!target || !alt.trim()) {
+        if (alt.trim()) out.push(textNode(alt, node))
+        continue
+      }
+      child.attrs = [{ name: 'alt', value: alt }, { name: 'src', value: target }]
+    }
     if (child.tagName === 'a') {
       const target = linkTarget(attrs(child).href, pageUrl)
       if (!target) {
@@ -222,18 +237,21 @@ function clean(node: El, pageUrl: string, leftovers: string[], inCode = false): 
 function service(): TurndownService {
   const td = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-',
     emDelimiter: '*', hr: '---' })
-  // turndown leaves `<` alone; escape it so text such as "<team>" never reads
-  // as an HTML tag.
+  // turndown leaves `<` alone; write it as `&lt;` so text such as "<team>"
+  // never reads as an HTML tag. (An entity rather than `\<`: the escape
+  // turndown already applied stays untouched.)
   const escape = td.escape.bind(td)
-  td.escape = (text: string) => escape(text).replace(/</g, '\\<')
+  td.escape = (text: string) => escape(text).replace(/</g, '&lt;')
   // Tables keep their columns. A cell is one line, and a `|` in it, code
-  // included, is escaped so it does not split the cell.
+  // included, becomes `\|` so it does not split the cell. Backslashes stay
+  // as they are: GFM turns exactly `\|` back into `|` before reading the cell,
+  // so `a\|b` written as `a\\|b` reads as `a\|b` again.
   td.use(tables)
   td.addRule('tableCell', {
     filter: ['th', 'td'],
     replacement: (content, node) => {
       const first = node.parentNode?.firstElementChild === node
-      return (first ? '| ' : ' ') + content.replace(/\s*\n+\s*/g, ' ').replace(/\|/g, '\\|').trim() + ' |'
+      return (first ? '| ' : ' ') + content.replace(/\s*\n+\s*/g, ' ').split('|').join('\\|').trim() + ' |'
     },
   })
   // A line break inside a heading would end the ATX heading early.
@@ -311,10 +329,18 @@ export function checkCopy(copy: string): string[] {
   return problems
 }
 
-/** Every built page must have a valid copy, and every copy a page. */
-export function verifyDist(distDir: string): string[] {
+/**
+ * Every built page must have a valid copy, and every copy a page. With
+ * `sources` (docs page paths such as `mcp/connecting.md`), every source page
+ * must also have been built, so a partial build fails.
+ */
+export function verifyDist(distDir: string, sources?: string[]): string[] {
   const problems: string[] = []
   const pages = builtPages(distDir)
+  for (const src of sources ?? []) {
+    const html = src.replace(/\.md$/, '.html')
+    if (!pages.includes(html)) problems.push(`${src}: not built (no ${html})`)
+  }
   const copies = new Set(pages.map((p) => pageOf(p).copy))
   for (const page of pages) {
     const { copy } = pageOf(page)
@@ -332,8 +358,10 @@ export function verifyDist(distDir: string): string[] {
 
 if (import.meta.main) {
   const distDir = process.env.MD_DIST_DIR ?? join(import.meta.dir, '..', 'docs', '.vitepress', 'dist')
+  const docsDir = join(import.meta.dir, '..', 'docs')
+  const sources = (await getMarkdownFiles(docsDir)).map((f) => relative(docsDir, f).split('\\').join('/'))
   const pages = generate(distDir)
-  const problems = verifyDist(distDir)
+  const problems = verifyDist(distDir, process.env.MD_DIST_DIR ? undefined : sources)
   if (problems.length) {
     console.error(`Markdown copies failed verification:\n- ${problems.join('\n- ')}`)
     process.exit(1)

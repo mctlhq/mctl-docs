@@ -137,6 +137,17 @@ describe('htmlToMarkdown', () => {
     expect(out).toBe('# T\n\n**Cursor**\n\nAdd to `mcp.json`\n\n```\n{"url": 1}\n```\n\n**Other**\n\nPlain\n')
   })
 
+  test('images keep alt text and a resolved web address', () => {
+    expect(md('<h1>T</h1><p><img src="/a.png" alt="Flow"> <img src="javascript:x" alt="Bad"> <img src="/b.png"></p>'))
+      .toBe('# T\n\n![Flow](https://docs.mctl.ai/a.png) Bad\n')
+  })
+
+  test('a hidden tab panel still uses up its label', () => {
+    const out = md('<h1>T</h1><div><div role="tablist"><button role="tab">A</button><button role="tab">B</button></div>' +
+      '<div hidden><p>a</p></div><div><p>b</p></div></div>')
+    expect(out).toBe('# T\n\n**B**\n\nb\n')
+  })
+
   test('tables keep their columns; a | in a cell is escaped', () => {
     const out = md('<h1>T</h1><table><thead><tr><th>Required</th><th>Optional</th></tr></thead>' +
       '<tbody><tr><td><code>token</code></td><td>a<br>b | <code>x|y</code></td></tr></tbody></table>')
@@ -148,7 +159,7 @@ describe('htmlToMarkdown', () => {
   })
 
   test('escapes Markdown and < in text', () => {
-    expect(md('<h1>T</h1><p>Use &lt;team&gt; and *x*</p>')).toBe('# T\n\nUse \\<team> and \\*x\\*\n')
+    expect(md('<h1>T</h1><p>Use &lt;team&gt; and *x*</p>')).toBe('# T\n\nUse &lt;team> and \\*x\\*\n')
   })
 
   test('reports VitePress syntax that reached the page as text, not inside code', () => {
@@ -176,6 +187,9 @@ test('generate writes a copy for every built page and verifyDist checks them', (
   expect(readFileSync(join(dist, 'mcp/connecting.md'), 'utf8')).toBe(AGENT_BLOCK + '\n# Connect\n\nWidget text\n')
   expect(existsSync(join(dist, '404.md'))).toBe(false)
   expect(verifyDist(dist)).toEqual([])
+
+  expect(verifyDist(dist, ['index.md', 'mcp/connecting.md', 'api/index.md', 'guides/missing.md']))
+    .toEqual(['guides/missing.md: not built (no guides/missing.html)'])
 
   rmSync(join(dist, 'api/index.md'))
   write(dist, 'stray.md', AGENT_BLOCK + '\n# Stray\n')
