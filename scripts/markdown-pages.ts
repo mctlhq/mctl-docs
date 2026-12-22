@@ -96,7 +96,7 @@ const label = (text: string, parent: El) => element('p', parent, [element('stron
 
 function hidden(node: El): boolean {
   const a = attrs(node)
-  return 'hidden' in a || 'inert' in a || a['aria-hidden'] === 'true' || a.type === 'hidden' ||
+  return 'hidden' in a || 'inert' in a || a['aria-hidden'] === 'true' || (a.type ?? '').trim().toLowerCase() === 'hidden' ||
     classes(node).some((c) => SKIP_CLASS.includes(c))
 }
 
@@ -173,45 +173,63 @@ function rewrite(child: El, parent: El): El[] | null {
   return null
 }
 
-/** Cleans the tree in place, before any Markdown is written. */
-function clean(node: El, pageUrl: string, leftovers: string[], inCode = false): void {
+type Context = {
+  pageUrl: string
+  leftovers: string[]
+  /** Label of a tab panel, from the tab that names it by id. */
+  tabLabel: (panel: El) => string | null
+}
+
+/**
+ * Tab panels are labelled by the tab that points at them: the panel's
+ * aria-labelledby names the tab, or the tab's aria-controls names the panel.
+ */
+function tabLabels(document: El): Context['tabLabel'] {
+  const byTabId = new Map<string, string>()
+  const byPanelId = new Map<string, string>()
+  for (const tab of findAll(document, (n) => attrs(n).role === 'tab')) {
+    const a = attrs(tab)
+    const text = textOf(tab).trim()
+    if (a.id) byTabId.set(a.id, text)
+    if (a['aria-controls']) byPanelId.set(a['aria-controls'], text)
+  }
+  return (panel) => {
+    const a = attrs(panel)
+    if (a.role !== 'tabpanel') return null
+    return byTabId.get(a['aria-labelledby'] ?? '') ?? byPanelId.get(a.id ?? '') ?? null
+  }
+}
+
+/** Cleans the tree in place, before any Markdown is written. Inside code the markup is copied as it is. */
+function clean(node: El, ctx: Context, inCode = false): void {
   const out: El[] = []
-  let tabLabels: string[] = []
   for (const child of node.childNodes ?? []) {
     if (!child.tagName) {
       if (child.nodeName === '#text') out.push(child)
       continue
     }
-    if (hidden(child)) {
-      // A hidden panel still uses up its tab's label.
-      if (tabLabels.length) tabLabels.shift()
-      continue
-    }
-    // A tab list labels the panels that follow it, in order.
-    if (attrs(child).role === 'tablist') {
-      tabLabels = [...findAll(child, (n) => attrs(n).role === 'tab')].map((n) => textOf(n))
-      continue
-    }
-    if (SKIP.has(child.tagName)) continue
+    if (hidden(child) || SKIP.has(child.tagName)) continue
+    const tab = ctx.tabLabel(child)
+    if (tab) out.push(label(tab, node))
     const rewritten = rewrite(child, node)
     if (rewritten) {
       out.push(...rewritten)
       continue
     }
-    clean(child, pageUrl, leftovers, inCode || ['pre', 'code'].includes(child.tagName))
-    if (tabLabels.length) out.push(label(tabLabels.shift()!, node))
-    // Images keep their alt text and a resolved web address, or are dropped.
+    clean(child, ctx, inCode || ['pre', 'code', 'kbd', 'samp'].includes(child.tagName))
+    // Images keep a resolved web address (alt text may be empty), or are
+    // dropped and leave their alt text.
     if (child.tagName === 'img') {
       const { alt = '', src } = attrs(child)
-      const target = linkTarget(src, pageUrl)
-      if (!target || !alt.trim()) {
+      const target = linkTarget(src, ctx.pageUrl)
+      if (!target) {
         if (alt.trim()) out.push(textNode(alt, node))
         continue
       }
       child.attrs = [{ name: 'alt', value: alt }, { name: 'src', value: target }]
     }
     if (child.tagName === 'a') {
-      const target = linkTarget(attrs(child).href, pageUrl)
+      const target = linkTarget(attrs(child).href, ctx.pageUrl)
       if (!target) {
         out.push(...(child.childNodes ?? []).map((c) => Object.assign(c, { parentNode: node })))
         continue
@@ -221,15 +239,16 @@ function clean(node: El, pageUrl: string, leftovers: string[], inCode = false): 
     out.push(child)
   }
   node.childNodes = out
-  // VitePress syntax that reached the page as text was not rendered.
+  // VitePress syntax that reached the page as text was not rendered. This
+  // reads parse5 text nodes outside code, so it sees what readers see;
+  // escaped prose such as "&lt;script&gt;" is ordinary text and not checked.
   if (!inCode) {
     for (const c of node.childNodes) {
       if (c.nodeName !== '#text') continue
       const t = c.value ?? ''
       const at = t.trim().slice(0, 60)
-      if (/^\s*:::/m.test(t)) leftovers.push(`::: container: ${at}`)
-      if (/\{\{[^]*?\}\}/.test(t)) leftovers.push(`{{ }} interpolation: ${at}`)
-      if (/<script\b/i.test(t)) leftovers.push(`<script>: ${at}`)
+      if (/^\s*:::/m.test(t)) ctx.leftovers.push(`::: container: ${at}`)
+      if (/\{\{[^]*?\}\}/.test(t)) ctx.leftovers.push(`{{ }} interpolation: ${at}`)
     }
   }
 }
@@ -237,11 +256,10 @@ function clean(node: El, pageUrl: string, leftovers: string[], inCode = false): 
 function service(): TurndownService {
   const td = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-',
     emDelimiter: '*', hr: '---' })
-  // turndown leaves `<` alone; write it as `&lt;` so text such as "<team>"
-  // never reads as an HTML tag. (An entity rather than `\<`: the escape
-  // turndown already applied stays untouched.)
+  // turndown leaves `<` alone; escape it so text such as "<team>" never reads
+  // as an HTML tag. turndown's own escape already handles backslashes.
   const escape = td.escape.bind(td)
-  td.escape = (text: string) => escape(text).replace(/</g, '&lt;')
+  td.escape = (text: string) => escape(text).split('<').join('\\<')
   // Tables keep their columns. A cell is one line, and a `|` in it, code
   // included, becomes `\|` so it does not split the cell. Backslashes stay
   // as they are: GFM turns exactly `\|` back into `|` before reading the cell,
@@ -272,8 +290,13 @@ export function htmlToMarkdown(html: string, pageUrl: string): { markdown: strin
     find(document, (n) => classes(n).includes('VPPage')) ??
     find(document, (n) => n.tagName === 'main')
   if (!root) throw new Error('no content container (.vp-doc, .VPPage or main)')
+  // The container, or anything around it, may be hidden, not only what it
+  // holds: then the page publishes nothing (and the build check fails).
+  for (let n: El | null | undefined = root; n?.tagName; n = n.parentNode) {
+    if (hidden(n)) return { markdown: '\n', leftovers: [] }
+  }
   const leftovers: string[] = []
-  clean(root, pageUrl, leftovers)
+  clean(root, { pageUrl, leftovers, tabLabel: tabLabels(document) })
   const markdown = service().turndown(serialize(root as never)).trim() + '\n'
   return { markdown, leftovers }
 }
@@ -312,7 +335,13 @@ export function generate(distDir: string): string[] {
   const problems: string[] = []
   for (const page of pages) {
     const { url, copy } = pageOf(page)
-    const { markdown, leftovers } = htmlToMarkdown(readFileSync(join(distDir, page), 'utf8'), url)
+    const html = readFileSync(join(distDir, page), 'utf8')
+    // parse5 repairs a cut-off file silently, so check the end first.
+    if (!/<\/html>\s*$/i.test(html)) {
+      problems.push(`${page}: truncated, no closing </html>`)
+      continue
+    }
+    const { markdown, leftovers } = htmlToMarkdown(html, url)
     for (const l of leftovers) problems.push(`${page}: leftover ${l}`)
     writeFileSync(join(distDir, copy), AGENT_BLOCK + '\n' + markdown)
   }
@@ -358,10 +387,11 @@ export function verifyDist(distDir: string, sources?: string[]): string[] {
 
 if (import.meta.main) {
   const distDir = process.env.MD_DIST_DIR ?? join(import.meta.dir, '..', 'docs', '.vitepress', 'dist')
-  const docsDir = join(import.meta.dir, '..', 'docs')
+  // Always compare with the docs sources, also for an MD_DIST_DIR build.
+  const docsDir = process.env.MD_DOCS_DIR ?? join(import.meta.dir, '..', 'docs')
   const sources = (await getMarkdownFiles(docsDir)).map((f) => relative(docsDir, f).split('\\').join('/'))
   const pages = generate(distDir)
-  const problems = verifyDist(distDir, process.env.MD_DIST_DIR ? undefined : sources)
+  const problems = verifyDist(distDir, sources)
   if (problems.length) {
     console.error(`Markdown copies failed verification:\n- ${problems.join('\n- ')}`)
     process.exit(1)

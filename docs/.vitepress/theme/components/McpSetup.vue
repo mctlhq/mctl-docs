@@ -113,12 +113,15 @@ const tabs = [
             class="tab-btn"
             :class="{ active: activeTab === tab.key }"
             role="tab"
+            :id="'mcp-tab-' + tab.key"
+            :aria-controls="'mcp-panel-' + tab.key"
+            :aria-selected="activeTab === tab.key"
             @click="activeTab = tab.key"
           >{{ tab.label }}</button>
         </div>
 
         <!-- Claude.ai -->
-        <div v-show="activeTab === 'claude-ai'" class="tab-content">
+        <div v-show="activeTab === 'claude-ai'" class="tab-content" role="tabpanel" id="mcp-panel-claude-ai" aria-labelledby="mcp-tab-claude-ai">
           <p class="config-path"><strong>Claude.ai</strong> &rarr; <a href="https://claude.ai/new#customize/connectors/yours" target="_blank" rel="noopener">Customize &rarr; Connectors</a> &rarr; Add custom connector</p>
           <div class="connector-values">
             <div class="val-block">
@@ -139,7 +142,7 @@ const tabs = [
         </div>
 
         <!-- Claude Code -->
-        <div v-show="activeTab === 'claude-code'" class="tab-content">
+        <div v-show="activeTab === 'claude-code'" class="tab-content" role="tabpanel" id="mcp-panel-claude-code" aria-labelledby="mcp-tab-claude-code">
           <p class="config-path">Run in your terminal</p>
           <div class="code-block-wrap">
             <pre>{{ CLAUDE_CODE_CMD }}</pre>
@@ -149,7 +152,7 @@ const tabs = [
         </div>
 
         <!-- Claude Desktop -->
-        <div v-show="activeTab === 'claude'" class="tab-content">
+        <div v-show="activeTab === 'claude'" class="tab-content" role="tabpanel" id="mcp-panel-claude" aria-labelledby="mcp-tab-claude">
           <p class="config-path"><strong>Claude Desktop</strong> &rarr; <a href="https://claude.ai/new#customize/connectors/yours" target="_blank" rel="noopener">Customize &rarr; Connectors</a> &rarr; Add custom connector</p>
           <div class="connector-values">
             <div class="val-block">
@@ -170,7 +173,7 @@ const tabs = [
         </div>
 
         <!-- Cursor -->
-        <div v-show="activeTab === 'cursor'" class="tab-content">
+        <div v-show="activeTab === 'cursor'" class="tab-content" role="tabpanel" id="mcp-panel-cursor" aria-labelledby="mcp-tab-cursor">
           <p class="config-path">Add to <code>~/.cursor/mcp.json</code>, or Cursor Settings &rarr; MCP &rarr; Add server</p>
           <div class="code-block-wrap">
             <pre>{{ configs.cursor }}</pre>
@@ -180,7 +183,7 @@ const tabs = [
         </div>
 
         <!-- VS Code -->
-        <div v-show="activeTab === 'vscode'" class="tab-content">
+        <div v-show="activeTab === 'vscode'" class="tab-content" role="tabpanel" id="mcp-panel-vscode" aria-labelledby="mcp-tab-vscode">
           <p class="config-path">Create <code>.vscode/mcp.json</code> in your project root</p>
           <div class="code-block-wrap">
             <pre>{{ configs.vscode }}</pre>
@@ -190,7 +193,7 @@ const tabs = [
         </div>
 
         <!-- Windsurf -->
-        <div v-show="activeTab === 'windsurf'" class="tab-content">
+        <div v-show="activeTab === 'windsurf'" class="tab-content" role="tabpanel" id="mcp-panel-windsurf" aria-labelledby="mcp-tab-windsurf">
           <p class="config-path">Windsurf Settings &rarr; MCP Servers &rarr; Add</p>
           <div class="code-block-wrap">
             <pre>{{ configs.windsurf }}</pre>
@@ -200,7 +203,7 @@ const tabs = [
         </div>
 
         <!-- Gemini CLI -->
-        <div v-show="activeTab === 'gemini'" class="tab-content">
+        <div v-show="activeTab === 'gemini'" class="tab-content" role="tabpanel" id="mcp-panel-gemini" aria-labelledby="mcp-tab-gemini">
           <p class="config-path">Add to <code>~/.gemini/settings.json</code></p>
           <div class="code-block-wrap">
             <pre>{{ configs.gemini }}</pre>
@@ -210,7 +213,7 @@ const tabs = [
         </div>
 
         <!-- Copilot CLI -->
-        <div v-show="activeTab === 'copilot'" class="tab-content">
+        <div v-show="activeTab === 'copilot'" class="tab-content" role="tabpanel" id="mcp-panel-copilot" aria-labelledby="mcp-tab-copilot">
           <p class="config-path">Add to <code>~/.config/github-copilot/mcp.json</code></p>
           <div class="code-block-wrap">
             <pre>{{ configs.copilot }}</pre>
@@ -220,7 +223,7 @@ const tabs = [
         </div>
 
         <!-- Other -->
-        <div v-show="activeTab === 'other'" class="tab-content">
+        <div v-show="activeTab === 'other'" class="tab-content" role="tabpanel" id="mcp-panel-other" aria-labelledby="mcp-tab-other">
           <p class="config-path">Generic MCP client connection details</p>
           <div class="code-block-wrap">
             <pre>{{ configs.other }}</pre>

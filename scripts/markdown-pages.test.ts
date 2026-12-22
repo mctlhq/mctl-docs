@@ -130,22 +130,38 @@ describe('htmlToMarkdown', () => {
     expect(out).toBe('# T\n\n```mermaid\nflowchart LR\n  a --> b\n```\n')
   })
 
-  test('a component tab list labels its panels; a bare pre is code', () => {
-    const out = md('<h1>T</h1><div class="mcp-setup"><div role="tablist"><button role="tab">Cursor</button>' +
-      '<button role="tab">Other</button></div><div class="tab-content"><p>Add to <code>mcp.json</code></p>' +
-      '<pre>{"url": 1}</pre></div><div class="tab-content" style="display:none;"><p>Plain</p></div></div>')
-    expect(out).toBe('# T\n\n**Cursor**\n\nAdd to `mcp.json`\n\n```\n{"url": 1}\n```\n\n**Other**\n\nPlain\n')
+  test('tab panels get the label of the tab that names them by id; a bare pre is code', () => {
+    // Panels out of tab order, one labelled through aria-controls, one a <pre>.
+    const out = md('<h1>T</h1><div class="mcp-setup"><div role="tablist">' +
+      '<button role="tab" id="t-a" aria-controls="p-a">Cursor</button>' +
+      '<button role="tab" id="t-b">Other</button><button role="tab" aria-controls="p-c">Shell</button></div>' +
+      '<div role="tabpanel" id="p-b" aria-labelledby="t-b" style="display:none;"><p>Plain</p></div>' +
+      '<div role="tabpanel" id="p-a"><p>Add to <code>mcp.json</code></p><pre>{"url": 1}</pre></div>' +
+      '<pre role="tabpanel" id="p-c">ls</pre><div class="tab-content"><p>No panel role, no label</p></div></div>')
+    expect(out).toBe('# T\n\n**Other**\n\nPlain\n\n**Cursor**\n\nAdd to `mcp.json`\n\n```\n{"url": 1}\n```\n\n' +
+      '**Shell**\n\n```\nls\n```\n\nNo panel role, no label\n')
   })
 
-  test('images keep alt text and a resolved web address', () => {
-    expect(md('<h1>T</h1><p><img src="/a.png" alt="Flow"> <img src="javascript:x" alt="Bad"> <img src="/b.png"></p>'))
-      .toBe('# T\n\n![Flow](https://docs.mctl.ai/a.png) Bad\n')
-  })
-
-  test('a hidden tab panel still uses up its label', () => {
-    const out = md('<h1>T</h1><div><div role="tablist"><button role="tab">A</button><button role="tab">B</button></div>' +
-      '<div hidden><p>a</p></div><div><p>b</p></div></div>')
+  test('a hidden panel publishes nothing and takes no other panel\'s label', () => {
+    const out = md('<h1>T</h1><div role="tablist"><button role="tab" id="a">A</button><button role="tab" id="b">B</button></div>' +
+      '<div role="tabpanel" aria-labelledby="a" hidden><p>a</p></div><div role="tabpanel" aria-labelledby="b"><p>b</p></div>')
     expect(out).toBe('# T\n\n**B**\n\nb\n')
+  })
+
+  test('a hidden container or ancestor publishes nothing; type="hidden" in any case is hidden', () => {
+    const html = '<html><body><main hidden><div class="vp-doc"><h1>T</h1></div></main></body></html>'
+    expect(htmlToMarkdown(html, PAGE).markdown).toBe('\n')
+    expect(md('<h1>T</h1><div type=" HIDDEN "><p>x</p></div><p>y</p>')).toBe('# T\n\ny\n')
+  })
+
+  test('markup inside code is copied as is, no spaces added', () => {
+    expect(md('<h1>T</h1><p><code><span>mctl</span><span>-api</span></code></p><pre><code><span>a</span><span>b</span></code></pre>'))
+      .toBe('# T\n\n`mctl-api`\n\n```\nab\n```\n')
+  })
+
+  test('images keep a resolved web address, with or without alt text', () => {
+    expect(md('<h1>T</h1><p><img src="/a.png" alt="Flow"> <img src="javascript:x" alt="Bad"> <img src="/b.png"></p>'))
+      .toBe('# T\n\n![Flow](https://docs.mctl.ai/a.png) Bad ![](https://docs.mctl.ai/b.png)\n')
   })
 
   test('tables keep their columns; a | in a cell is escaped', () => {
@@ -159,7 +175,7 @@ describe('htmlToMarkdown', () => {
   })
 
   test('escapes Markdown and < in text', () => {
-    expect(md('<h1>T</h1><p>Use &lt;team&gt; and *x*</p>')).toBe('# T\n\nUse &lt;team> and \\*x\\*\n')
+    expect(md('<h1>T</h1><p>Use &lt;team&gt; and *x*</p>')).toBe('# T\n\nUse \\<team> and \\*x\\*\n')
   })
 
   test('reports VitePress syntax that reached the page as text, not inside code', () => {
@@ -200,6 +216,31 @@ test('a build without the home page fails instead of writing nothing', () => {
   const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
   write(dist, '404.html', '<p>404</p>')
   expect(() => generate(dist)).toThrow('no index.html')
+})
+
+test('escaped <script> in prose is text, not leftover syntax', () => {
+  const { markdown, leftovers } = htmlToMarkdown(doc('<h1>T</h1><p>Use &lt;script&gt; to load the widget</p>'), PAGE)
+  expect(leftovers).toEqual([])
+  expect(markdown).toBe('# T\n\nUse \\<script> to load the widget\n')
+})
+
+test('a truncated page fails the build', () => {
+  const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
+  write(dist, 'index.html', doc('<h1>Home</h1>'))
+  write(dist, 'a.html', '<html><body><div class="vp-doc"><h1>Connect</h1>')
+  expect(() => generate(dist)).toThrow('a.html: truncated, no closing </html>')
+})
+
+test('the CLI checks the docs sources also when MD_DIST_DIR is set', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mdpages-'))
+  write(join(dir, 'docs'), 'index.md', '# Home\n')
+  write(join(dir, 'docs'), 'guide.md', '# Guide\n')
+  write(join(dir, 'dist'), 'index.html', doc('<h1>Home</h1>'))
+  const run = Bun.spawnSync(['bun', 'run', join(import.meta.dir, 'markdown-pages.ts')], {
+    env: { ...process.env, MD_DIST_DIR: join(dir, 'dist'), MD_DOCS_DIR: join(dir, 'docs') },
+  })
+  expect(run.exitCode).toBe(1)
+  expect(run.stderr.toString()).toContain('guide.md: not built (no guide.html)')
 })
 
 test('generate fails on VitePress syntax left in a page', () => {
