@@ -81,8 +81,8 @@ const textNode = (value: string, parentNode: El): El => ({ nodeName: '#text', va
 // Text as displayed in code: a <br> is a line break, hidden parts are left out.
 const textOf = (node: El): string =>
   node.nodeName === '#text' ? node.value ?? ''
-    : node.tagName === 'br' ? '\n'
     : node.tagName && hidden(node) ? ''
+    : node.tagName === 'br' ? '\n'
     : (node.childNodes ?? []).map(textOf).join('')
 
 function element(tagName: string, parentNode: El, children: (El | string)[], attrList: Record<string, string> = {}): El {
@@ -189,8 +189,10 @@ function rewrite(child: El, parent: El, cleanChild: (el: El) => void): El[] | nu
       const rewritten = rewrite(b, parent, cleanChild)
       if (rewritten) out.push(...rewritten)
       else {
-        cleanChild(b)
-        out.push(b)
+        // Clean the block itself, not only its children: a wrapper holds it.
+        const wrapper = element('div', parent, [b])
+        cleanChild(wrapper)
+        out.push(...(wrapper.childNodes ?? []).map((c) => Object.assign(c, { parentNode: parent })))
       }
     })
     return out

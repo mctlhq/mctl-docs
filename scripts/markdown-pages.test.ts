@@ -132,6 +132,16 @@ describe('htmlToMarkdown', () => {
     expect(out).toBe('# T\n\n**Note**\n\nSee this.\n')
   })
 
+  test('a code-group block that is itself a link is cleaned too', () => {
+    const out = md('<h1>T</h1><div class="vp-code-group"><div class="tabs"><label>A</label><label>B</label></div><div class="blocks">' +
+      '<a href="javascript:alert(1)">Run</a><a href="/ok">Docs</a></div></div>')
+    expect(out).toBe('# T\n\n**A**\n\nRun\n\n**B**\n\n[Docs](https://docs.mctl.ai/ok)\n')
+  })
+
+  test('a hidden <br> in code is not a line break', () => {
+    expect(md('<h1>T</h1><pre>echo one<br hidden>two</pre>')).toBe('# T\n\n```\necho onetwo\n```\n')
+  })
+
   test('strikethrough keeps its meaning', () => {
     expect(md('<h1>T</h1><p><del>Run this command</del> Use the portal.</p>')).toBe('# T\n\n~Run this command~ Use the portal.\n')
   })
