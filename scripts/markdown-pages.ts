@@ -241,6 +241,9 @@ export function checkSupported(root: El): string[] {
     }
     if (highlighted(n) && langOf(n) && !LANGUAGE.test(langOf(n)!)) add(`unsupported code language: ${langOf(n)}`)
     if (highlighted(n)) {
+      if ((n.childNodes ?? []).some((c) => c.nodeName === '#text' && (c.value ?? '').trim())) {
+        add('unsupported highlighted block: text outside its <pre>')
+      }
       const kids = elements(n)
       const ok = kids.filter((k) => k.tagName === 'pre').length === 1 &&
         kids.every((k) => k.tagName === 'pre' || (k.tagName === 'button' && classes(k).includes('copy')) ||
@@ -306,9 +309,15 @@ export function checkSupported(root: El): string[] {
       if (marker && !(first?.value ?? '').trimStart().startsWith(marker)) {
         add(`block text starts with a Markdown marker split across elements: ${text.slice(0, 40)}`)
       }
-      if (text.startsWith(':::') && !(first?.value ?? '').trimStart().startsWith(':::')) {
-        add(`unrendered ::: container: ${text.slice(0, 60)}`)
+      // A line that starts with ::: is a container VitePress did not render
+      // (a typo in its name); ::: in code, or later in a line, is text.
+      // Literal {{ }} is not checked: Vue compiles every interpolation in
+      // prose, so braces that survive were made literal on purpose (v-pre).
+      const inCode = (t: El) => {
+        for (let m = t.parentNode; m && m !== n; m = m.parentNode) if (m.tagName === 'code') return true
+        return false
       }
+      if (text.startsWith(':::') && first && !inCode(first)) add(`unrendered ::: container: ${text.slice(0, 60)}`)
       // Where one inline element closes and another with the same kind of
       // delimiter opens with nothing between them, the delimiters touch:
       // `a``b` is one code span, **a****b** and *a***b** misparse. And a "!"
@@ -436,7 +445,7 @@ type Context = {
 }
 
 /** Cleans the tree in place, before any Markdown is written. */
-function clean(node: El, ctx: Context, inCode = false): void {
+function clean(node: El, ctx: Context): void {
   const out: El[] = []
   for (const child of node.childNodes ?? []) {
     if (!child.tagName) {
@@ -445,12 +454,12 @@ function clean(node: El, ctx: Context, inCode = false): void {
     }
     if (SKIP.has(child.tagName) || classes(child).some((c) => SKIP_CLASS.includes(c))) continue
     if (attrs(child).role === 'tabpanel') out.push(label(ctx.tabs.get(attrs(child)['aria-labelledby'] ?? '') ?? '', node))
-    const rewritten = rewrite(child, node, (el) => clean(el, ctx, inCode))
+    const rewritten = rewrite(child, node, (el) => clean(el, ctx))
     if (rewritten) {
       out.push(...rewritten)
       continue
     }
-    clean(child, ctx, inCode || child.tagName === 'code')
+    clean(child, ctx)
     if (child.tagName === 'a') {
       const target = linkTarget(attrs(child).href, ctx.pageUrl)
       if (!target) {
@@ -462,17 +471,6 @@ function clean(node: El, ctx: Context, inCode = false): void {
     out.push(child)
   }
   node.childNodes = out
-  // A ::: line that reached the page as text is a container VitePress did
-  // not render (a typo in its name). Literal {{ }} is not checked: Vue
-  // compiles every interpolation in prose, so braces that survive were made
-  // literal on purpose (v-pre).
-  if (!inCode) {
-    for (const c of node.childNodes) {
-      if (c.nodeName !== '#text') continue
-      const t = c.value ?? ''
-      if (/^\s*:::/m.test(t)) ctx.problems.push(`unrendered ::: container: ${t.trim().slice(0, 60)}`)
-    }
-  }
 }
 
 /** Escapes a trailing run of # that follows a space (or starts the text). */
@@ -736,6 +734,12 @@ export function checkCopy(copy: string): string[] {
   return problems
 }
 
+/** Docs source pages (such as `mcp/connecting.md`) with no built page. */
+export function missingSources(pages: string[], sources: string[]): string[] {
+  return sources.map((src) => [src, src.replace(/\.md$/, '.html')]).filter(([, html]) => !pages.includes(html))
+    .map(([src, html]) => `${src}: not built (no ${html})`)
+}
+
 /**
  * Every built page must have a valid copy, and every copy a page. With
  * `sources` (docs page paths such as `mcp/connecting.md`), every source page
@@ -744,10 +748,7 @@ export function checkCopy(copy: string): string[] {
 export function verifyDist(distDir: string, sources?: string[]): string[] {
   const problems: string[] = []
   const pages = builtPages(distDir)
-  for (const src of sources ?? []) {
-    const html = src.replace(/\.md$/, '.html')
-    if (!pages.includes(html)) problems.push(`${src}: not built (no ${html})`)
-  }
+  problems.push(...missingSources(pages, sources ?? []))
   const copies = new Set(pages.map((p) => pageOf(p).copy))
   // The files are listed once; a directory that cannot be read throws.
   const files = new Set(walk(distDir))
@@ -771,7 +772,7 @@ export function verifyDist(distDir: string, sources?: string[]): string[] {
       const mismatch = converted.check(text.replace(AGENT_BLOCK_RE, ''))
       if (mismatch) problems.push(`/${copy}: ${mismatch}`)
     }
-    if (text !== expected) problems.push(`/${copy}: differs from its page ${page} (stale or truncated)`)
+    if (!converted.problems.length && text !== expected) problems.push(`/${copy}: differs from its page ${page} (stale or truncated)`)
   }
   for (const md of [...files].filter((p) => p.endsWith('.md'))) {
     if (!copies.has(md)) problems.push(`/${md}: no page for this copy`)
@@ -784,6 +785,12 @@ if (import.meta.main) {
   // Always compare with the docs sources, also for an MD_DIST_DIR build.
   const docsDir = process.env.MD_DOCS_DIR ?? join(import.meta.dir, '..', 'docs')
   const sources = (await getMarkdownFiles(docsDir)).map((f) => relative(docsDir, f).split('\\').join('/'))
+  // A partial build writes nothing: check the sources were all built first.
+  const unbuilt = missingSources(builtPages(distDir), sources)
+  if (unbuilt.length) {
+    console.error(`Markdown copies not written:\n- ${unbuilt.join('\n- ')}`)
+    process.exit(1)
+  }
   const pages = generate(distDir)
   const problems = verifyDist(distDir, sources)
   if (problems.length) {

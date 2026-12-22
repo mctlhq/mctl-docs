@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { getMarkdownFiles } from './generate-llms-full'
@@ -217,10 +217,14 @@ describe('htmlToMarkdown', () => {
     expect(md('<p><code>round</code> > 3 - 1. ok</p>')).toBe('`round` > 3 - 1. ok\n')
   })
 
-  test('reports an unrendered ::: container in text, not in code; literal {{ }} (v-pre) is fine', () => {
-    const { markdown, problems } = htmlToMarkdown(doc('<h1>T</h1><p>::: tipp</p>' +
-      '<div class="language-md"><pre><code><span>::: ok</span></code></pre></div><p><span>{{ name }}</span></p>'), PAGE)
-    expect(problems).toEqual(['unrendered ::: container: ::: tipp'])
+  test('reports a line starting with an unrendered ::: container, not ::: in code or later in a line', () => {
+    expect(htmlToMarkdown(doc('<h1>T</h1><p>::: tipp</p>'), PAGE).problems).toEqual(['unrendered ::: container: ::: tipp'])
+    const { markdown, problems } = htmlToMarkdown(doc('<h1>T</h1>' +
+      '<div class="language-md"><pre><code><span>::: ok</span></code></pre></div><p><code>:::</code> opens one</p>' +
+      '<p><strong>Use</strong>\n::: to open a container.</p><p><span>{{ name }}</span></p>'), PAGE)
+    expect(problems).toEqual([])
+    expect(markdown).toContain('**Use** ::: to open a container.')
+    // Literal {{ }} (v-pre) is fine.
     expect(markdown).toContain('{{ name }}')
   })
 })
@@ -390,6 +394,9 @@ describe('unsupported markup fails', () => {
     expect(problems('<pre><code>bare</code></pre>')).toEqual(['unsupported <pre> outside a highlighted block or component code sample'])
     expect(problems('<div class="language-sh"><pre><code>a</code></pre><pre><code>b</code></pre></div>')).toEqual([
       'unsupported highlighted block: one <pre> plus copy button and language badge',
+    ])
+    expect(problems('<div class="language-sh">Run this only in staging.<pre><code>deploy</code></pre></div>')).toEqual([
+      'unsupported highlighted block: text outside its <pre>',
     ])
     expect(problems('<div class="language-sh"><pre><code>a</code></pre><p>note</p></div>')).toEqual([
       'unsupported highlighted block: one <pre> plus copy button and language badge',
@@ -584,12 +591,15 @@ test('the CLI checks the docs sources also when MD_DIST_DIR is set', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mdpages-'))
   write(join(dir, 'docs'), 'index.md', '# Home\n')
   write(join(dir, 'docs'), 'guide.md', '# Guide\n')
-  write(join(dir, 'dist'), 'index.html', doc('<h1>Home</h1>'))
+  write(join(dir, 'dist'), 'index.html', doc('<h1>Home</h1><p>Rebuilt</p>'))
+  write(join(dir, 'dist'), 'index.md', 'previous copy\n')
   const run = Bun.spawnSync(['bun', 'run', join(import.meta.dir, 'markdown-pages.ts')], {
     env: { ...process.env, MD_DIST_DIR: join(dir, 'dist'), MD_DOCS_DIR: join(dir, 'docs') },
   })
   expect(run.exitCode).toBe(1)
   expect(run.stderr.toString()).toContain('guide.md: not built (no guide.html)')
+  // A partial build writes nothing.
+  expect(readFileSync(join(dir, 'dist', 'index.md'), 'utf8')).toBe('previous copy\n')
 })
 
 test('generate fails on VitePress syntax left in a page', () => {
@@ -599,14 +609,18 @@ test('generate fails on VitePress syntax left in a page', () => {
   expect(() => generate(dist)).toThrow('a.html: unrendered ::: container: ::: tipp')
 })
 
-// Runs after a local `bun run build`; the Docker build runs the same checks in
-// scripts/markdown-pages.ts itself, which fails the build on any problem.
-test.skipIf(!existsSync(join(DIST, 'index.md')))(
-  'the built site has a valid copy of every page, with one identical block',
+// Runs when a local build exists. It converts a copy of the built pages, so
+// stale or broken copies in dist (which the build regenerates) do not fail
+// it; the Docker build runs the same checks in scripts/markdown-pages.ts.
+test.skipIf(!existsSync(join(DIST, 'index.html')))(
+  'the built site converts to a valid copy of every page, with one identical block',
   () => {
-    expect(verifyDist(DIST)).toEqual([])
+    const dist = mkdtempSync(join(tmpdir(), 'mdpages-dist-'))
+    cpSync(DIST, dist, { recursive: true, filter: (src) => !src.endsWith('.md') })
+    generate(dist)
+    expect(verifyDist(dist)).toEqual([])
     const blocks = new Set(
-      (Bun.spawnSync(['find', DIST, '-name', '*.md']).stdout.toString().trim().split('\n'))
+      (Bun.spawnSync(['find', dist, '-name', '*.md']).stdout.toString().trim().split('\n'))
         .map((f) => AGENT_BLOCK_RE.exec(readFileSync(f, 'utf8'))?.[0]),
     )
     expect([...blocks]).toEqual([AGENT_BLOCK + '\n'])
