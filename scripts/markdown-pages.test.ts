@@ -185,10 +185,18 @@ describe('htmlToMarkdown', () => {
     expect(md('<h1>T</h1><p>Use &lt;team&gt; and *x*</p>')).toBe('# T\n\nUse \\<team> and \\*x\\*\n')
   })
 
-  test('reports VitePress syntax that reached the page as text, not inside code', () => {
-    const { leftovers } = htmlToMarkdown(doc('<h1>T</h1><p>::: tip</p><p>Hi {{ name }}</p><pre><code>{{ ok }}</code></pre>' +
-      '<p><code><span>{{ also ok }}</span></code></p>'), PAGE)
-    expect(leftovers).toEqual(['::: container: ::: tip', '{{ }} interpolation: Hi {{ name }}'])
+  test('reports an unrendered ::: container in text, not in code; literal {{ }} (v-pre) is fine', () => {
+    const { markdown, leftovers } = htmlToMarkdown(doc('<h1>T</h1><p>::: tipp</p><pre><code>::: ok</code></pre>' +
+      '<p><span>{{ name }}</span></p>'), PAGE)
+    expect(leftovers).toEqual(['::: container: ::: tipp'])
+    expect(markdown).toContain('{{ name }}')
+  })
+
+  test('hidden parts stay out of code and of the page; display:none hides except an inactive tab panel', () => {
+    const out = md('<h1>T</h1><pre>public<span hidden>private</span></pre>' +
+      '<div style="color: red; display:none"><p>v-show false</p></div>' +
+      '<div role="tabpanel" style="display:none;"><p>inactive tab</p></div><p style="display: block">shown</p>')
+    expect(out).toBe('# T\n\n```\npublic\n```\n\ninactive tab\n\nshown\n')
   })
 })
 
@@ -215,6 +223,12 @@ test('generate writes a copy for every built page and verifyDist checks them', (
 
   expect(verifyDist(dist, ['index.md', 'mcp/connecting.md', 'api/index.md', 'guides/missing.md']))
     .toEqual(['guides/missing.md: not built (no guides/missing.html)'])
+
+  // A page cut before </html> fails even when its copy still matches.
+  const page = readFileSync(join(dist, 'mcp/connecting.html'), 'utf8')
+  write(dist, 'mcp/connecting.html', page.replace('</body></html>', ''))
+  expect(verifyDist(dist)).toEqual(['mcp/connecting.html: truncated, no closing </html>'])
+  write(dist, 'mcp/connecting.html', page)
 
   // A copy cut after its heading, or edited, no longer matches its page.
   write(dist, 'mcp/connecting.md', AGENT_BLOCK + '\n# Connect\n')
@@ -260,8 +274,8 @@ test('the CLI checks the docs sources also when MD_DIST_DIR is set', () => {
 test('generate fails on VitePress syntax left in a page', () => {
   const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
   write(dist, 'index.html', doc('<h1>Home</h1>'))
-  write(dist, 'a.html', doc('<h1>A</h1><p>Hi {{ name }}</p>'))
-  expect(() => generate(dist)).toThrow('a.html: leftover {{ }} interpolation')
+  write(dist, 'a.html', doc('<h1>A</h1><p>::: tipp</p>'))
+  expect(() => generate(dist)).toThrow('a.html: leftover ::: container')
 })
 
 // Runs after a local `bun run build`; the Docker build runs the same checks in

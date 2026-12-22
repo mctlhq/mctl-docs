@@ -78,9 +78,12 @@ const SKIP_CLASS = ['header-anchor', 'lang', 'copy']
 const attrs = (node: El) => Object.fromEntries((node.attrs ?? []).map((a) => [a.name, a.value]))
 const classes = (node: El) => (attrs(node).class ?? '').split(/\s+/).filter(Boolean)
 const textNode = (value: string, parentNode: El): El => ({ nodeName: '#text', value, parentNode })
-// Text as displayed in code: a <br> is a line break.
+// Text as displayed in code: a <br> is a line break, hidden parts are left out.
 const textOf = (node: El): string =>
-  node.nodeName === '#text' ? node.value ?? '' : node.tagName === 'br' ? '\n' : (node.childNodes ?? []).map(textOf).join('')
+  node.nodeName === '#text' ? node.value ?? ''
+    : node.tagName === 'br' ? '\n'
+    : node.tagName && hidden(node) ? ''
+    : (node.childNodes ?? []).map(textOf).join('')
 
 function element(tagName: string, parentNode: El, children: (El | string)[], attrList: Record<string, string> = {}): El {
   const el: El = {
@@ -96,7 +99,10 @@ const label = (text: string, parent: El) => element('p', parent, [element('stron
 
 function hidden(node: El): boolean {
   const a = attrs(node)
-  return 'hidden' in a || 'inert' in a || a['aria-hidden'] === 'true' || (a.type ?? '').trim().toLowerCase() === 'hidden' ||
+  // v-show="false" renders display:none. An inactive tab panel is the
+  // exception: the copy shows every tab, each under its label.
+  const displayNone = /(?:^|;)\s*display\s*:\s*none\s*(?:;|!|$)/i.test(a.style ?? '') && a.role !== 'tabpanel'
+  return displayNone || 'hidden' in a || 'inert' in a || a['aria-hidden'] === 'true' || (a.type ?? '').trim().toLowerCase() === 'hidden' ||
     classes(node).some((c) => SKIP_CLASS.includes(c))
 }
 
@@ -242,16 +248,15 @@ function clean(node: El, ctx: Context, inCode = false): void {
     out.push(child)
   }
   node.childNodes = out
-  // VitePress syntax that reached the page as text was not rendered. This
-  // reads parse5 text nodes outside code, so it sees what readers see;
-  // escaped prose such as "&lt;script&gt;" is ordinary text and not checked.
+  // A ::: line that reached the page as text is a container VitePress did
+  // not render (a typo in its name). This reads parse5 text nodes outside
+  // code. Literal {{ }} is not checked: Vue compiles every interpolation in
+  // prose, so braces that survive were made literal on purpose (v-pre).
   if (!inCode) {
     for (const c of node.childNodes) {
       if (c.nodeName !== '#text') continue
       const t = c.value ?? ''
-      const at = t.trim().slice(0, 60)
-      if (/^\s*:::/m.test(t)) ctx.leftovers.push(`::: container: ${at}`)
-      if (/\{\{[^]*?\}\}/.test(t)) ctx.leftovers.push(`{{ }} interpolation: ${at}`)
+      if (/^\s*:::/m.test(t)) ctx.leftovers.push(`::: container: ${t.trim().slice(0, 60)}`)
     }
   }
 }
@@ -385,6 +390,7 @@ export function verifyDist(distDir: string, sources?: string[]): string[] {
     // The copy must be exactly what its page converts to now: a stale,
     // edited or truncated copy fails.
     const html = readFileSync(join(distDir, page), 'utf8')
+    if (!/<\/html>\s*$/i.test(html)) problems.push(`${page}: truncated, no closing </html>`)
     const expected = AGENT_BLOCK + '\n' + htmlToMarkdown(html, pageOf(page).url).markdown
     if (text !== expected) problems.push(`/${copy}: differs from its page ${page} (stale or truncated)`)
   }
