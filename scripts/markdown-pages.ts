@@ -305,15 +305,24 @@ export function checkSupported(root: El): string[] {
       if (text.startsWith(':::') && !(first?.value ?? '').trimStart().startsWith(':::')) {
         add(`unrendered ::: container: ${text.slice(0, 60)}`)
       }
-      // Two inline code elements with nothing between them would be written
-      // as `a``b`, one code span.
-      const codeOf = (t: El) => {
-        for (let m = t.parentNode; m && m !== n; m = m.parentNode) if (m.tagName === 'code') return m
-        return null
+      // Where one inline element closes and another with the same kind of
+      // delimiter opens with nothing between them, the delimiters touch:
+      // `a``b` is one code span, **a****b** and *a***b** misparse. And a "!"
+      // right before a link turns it into an image.
+      const inline = (t: El) => {
+        const out: El[] = []
+        for (let m = t.parentNode; m && m !== n; m = m.parentNode) if (INLINE_MARKUP.has(m.tagName ?? '')) out.push(m)
+        return out
       }
       for (let i = 1; i < line.length; i++) {
-        const [a, b] = [codeOf(line[i - 1]), codeOf(line[i])]
-        if (a && b && a !== b) add(`adjacent inline code elements: ${textOf(a).slice(0, 20)}${textOf(b).slice(0, 20)}`)
+        const [before, after] = [inline(line[i - 1]), inline(line[i])]
+        const closed = before.filter((m) => !after.includes(m))
+        const opened = after.filter((m) => !before.includes(m))
+        const at = (textOf(n).trim() || '').slice(0, 40)
+        const kinds = (els: El[]) => new Set(els.map((m) => DELIMITER[m.tagName ?? '']).filter(Boolean))
+        const [c, o] = [kinds(closed), kinds(opened)]
+        if ([...c].some((k) => o.has(k))) add(`adjacent inline elements with nothing between them: ${at}`)
+        if (opened.some((m) => m.tagName === 'a') && (line[i - 1].value ?? '').endsWith('!')) add(`"!" right before a link: ${at}`)
       }
     }
   }
@@ -325,6 +334,9 @@ export function checkSupported(root: El): string[] {
 // underline or a thematic break. Each alternative consumes at least one
 // fixed character per step, so the regex does not backtrack badly.
 const MARKER = /^(?:\d{1,9}[.)](?=\s|$)|[-+*](?=\s|$)|#{1,6}(?=\s|$)|>|\||`{3}|~{3}|=+[ \t]*$|(?:[-*_][ \t]*){3,}$)/
+// Inline elements turndown writes with delimiters, and the delimiter kind.
+const INLINE_MARKUP = new Set(['code', 'strong', 'em', 'a'])
+const DELIMITER: Record<string, string> = { code: '`', strong: '*', em: '*' }
 // Elements whose inline content starts a Markdown line.
 const LINE_BLOCKS = new Set(['p', 'li', 'td', 'th', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'div', 'article', 'label'])
 const BLOCKS = new Set([...LINE_BLOCKS, 'ul', 'ol', 'pre', 'table', 'thead', 'tbody', 'tr', 'hr'])

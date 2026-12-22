@@ -295,12 +295,19 @@ describe('unsupported markup fails', () => {
     expect(problems('<p><span>:</span>:: tip</p>')).toEqual(['unrendered ::: container: ::: tip'])
   })
 
-  test('adjacent inline code elements, which would merge into one code span', () => {
-    expect(problems('<p><code>foo</code><code>bar</code></p>')).toEqual(['adjacent inline code elements: foobar'])
-    expect(problems('<p><code>foo</code><span><code>bar</code></span></p>')).toEqual(['adjacent inline code elements: foobar'])
-    // Separated by text, they stay two spans.
-    expect(problems('<p><code>foo</code> <code>bar</code></p>')).toEqual([])
-    expect(md('<p><code>foo</code> or <code>bar</code></p>')).toBe('`foo` or `bar`\n')
+  test('adjacent inline elements, whose delimiters would touch, and "!" before a link', () => {
+    const adjacent = (text: string) => [`adjacent inline elements with nothing between them: ${text}`]
+    expect(problems('<p><code>foo</code><code>bar</code></p>')).toEqual(adjacent('foobar'))
+    expect(problems('<p><code>foo</code><span><code>bar</code></span></p>')).toEqual(adjacent('foobar'))
+    expect(problems('<p><strong>foo</strong><strong>bar</strong></p>')).toEqual(adjacent('foobar'))
+    expect(problems('<p><em>foo</em><strong>bar</strong></p>')).toEqual(adjacent('foobar'))
+    expect(problems('<p><em>foo</em><em>bar</em></p>')).toEqual(adjacent('foobar'))
+    expect(problems('<p>Go!<a href="/guides/services">Services</a></p>')).toEqual(['"!" right before a link: Go!Services'])
+    // Different delimiters may touch: `a`**b**, [a](x)[b](y).
+    expect(problems('<p><code>a</code><strong>b</strong><a href="/a">c</a><a href="/b">d</a></p>')).toEqual([])
+    // Separated by text, or nested, they are fine.
+    expect(problems('<p><code>foo</code> <code>bar</code> <strong>a <em>b</em></strong> Go! <a href="/x">x</a></p>')).toEqual([])
+    expect(md('<p><code>foo</code> or <code>bar</code>, <strong>a</strong> <strong>b</strong></p>')).toBe('`foo` or `bar`, **a** **b**\n')
   })
 
   test('attributes on lists, which turndown would drop', () => {
