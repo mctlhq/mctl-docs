@@ -187,7 +187,7 @@ describe('unsupported markup fails', () => {
   test('inline styles are not interpreted: only the strict grammar and the listed literal forms pass', () => {
     // Allowed: custom properties with plain values, and the literal forms VitePress and McpSetup emit.
     expect(problems('<h1 style="--gap: 1.5rem; --w:50%">T</h1><div style="position:relative;"></div>' +
-      '<button role="tab" id="mcp-tab-a">A</button><div role="tabpanel" aria-labelledby="mcp-tab-a" style="display:none;"></div>' +
+      '<div role="tablist"><button role="tab" id="mcp-tab-a">A</button></div><div role="tabpanel" aria-labelledby="mcp-tab-a" style="display:none;"></div>' +
       '<div role="tabpanel" aria-labelledby="mcp-tab-a" style=""></div>' +
       '<div class="language-sh"><pre><code><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8;">x</span></code></pre></div>'))
       .toEqual([])
@@ -233,6 +233,15 @@ describe('unsupported markup fails', () => {
     expect(problems('<h2>A<br>B</h2><h3><span>C<br></span></h3>')).toEqual(['line break inside a heading'])
   })
 
+  test('the dropped chrome classes outside their place', () => {
+    expect(problems('<p>Use <span class="lang">Python</span> here</p><h2><span class="header-anchor">x</span></h2>' +
+      '<p><a class="header-anchor" href="#x">x</a></p>')).toEqual([
+      'unsupported class="lang" on <span> outside a highlighted block',
+      'unsupported class="header-anchor" on <span> outside a heading permalink',
+      'unsupported class="header-anchor" on <a> outside a heading permalink',
+    ])
+  })
+
   test('a line break outside a paragraph', () => {
     expect(problems('<ul><li>a<br>b</li></ul>')).toEqual(['unsupported <br> inside <li>'])
   })
@@ -245,6 +254,11 @@ describe('unsupported markup fails', () => {
   })
 
   test('controls other than copy buttons, tab buttons and code-group radios', () => {
+    expect(problems('<p><button class="copy">Python</button><button class="btn-copy">Deploy</button></p>' +
+      '<div role="tablist"><button role="tab" id="mcp-tab-a">A</button></div><div role="tabpanel" aria-labelledby="mcp-tab-a"></div>')).toEqual([
+      'unsupported <button>: only copy buttons and McpSetup tabs',
+    ])
+    expect(problems('<button role="tab" id="mcp-tab-a">A</button>')).toEqual(['unsupported role="tab" on <button>'])
     expect(problems('<button>Go</button><div class="tabs"><input type="text"></div>')).toEqual([
       'unsupported <button>: only copy buttons and McpSetup tabs',
       'unsupported <input>: only code-group tab radios',

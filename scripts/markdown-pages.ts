@@ -155,7 +155,7 @@ function hiddenProblem(n: El): string | null {
 const BLOCK_IN_CELL = new Set(['pre', 'ul', 'ol', 'blockquote', 'p', 'div', 'table', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'])
 const ALLOWED_ROLES: Record<string, (n: El, tabIds: Set<string>) => boolean> = {
   tablist: (n) => n.tagName === 'div',
-  tab: (n) => n.tagName === 'button' && /^mcp-tab-[\w-]+$/.test(attrs(n).id ?? ''),
+  tab: (n) => n.tagName === 'button' && /^mcp-tab-[\w-]+$/.test(attrs(n).id ?? '') && attrs(n.parentNode!).role === 'tablist',
   tabpanel: (n, tabIds) => n.tagName === 'div' && tabIds.has(attrs(n)['aria-labelledby'] ?? ''),
 }
 
@@ -182,10 +182,24 @@ export function checkSupported(root: El): string[] {
     add(hiddenProblem(n))
     if (!SUPPORTED_TAGS.has(t)) add(`unsupported element: <${t}>`)
     if (a.role && !ALLOWED_ROLES[a.role]?.(n, tabIds)) add(`unsupported role="${a.role}" on <${t}>`)
-    if (t === 'button' && !(classes(n).some((c) => ['copy', 'btn-copy'].includes(c)) || a.role === 'tab')) {
+    // Buttons are dropped, so only the ones whose text means nothing in a
+    // copy pass: a code block's copy button, McpSetup's copy buttons (text
+    // "copy") and its tab buttons, whose text labels the panels.
+    const copyButton = (classes(n).includes('copy') && highlighted(n.parentNode!)) ||
+      (classes(n).includes('btn-copy') && textOf(n).trim().toLowerCase() === 'copy')
+    if (t === 'button' && !(copyButton || a.role === 'tab')) {
       add('unsupported <button>: only copy buttons and McpSetup tabs')
     }
     if (t === 'input' && !(a.type === 'radio' && inside(n, (m) => classes(m).includes('tabs')))) add('unsupported <input>: only code-group tab radios')
+    // The chrome clean() drops: the language badge of a highlighted block and
+    // a heading's permalink. The same classes anywhere else would lose text.
+    if (classes(n).includes('lang') && !(t === 'span' && highlighted(n.parentNode!))) {
+      add(`unsupported class="lang" on <${t}> outside a highlighted block`)
+    }
+    if (classes(n).includes('header-anchor') &&
+      !(t === 'a' && /^h[1-6]$/.test(n.parentNode?.tagName ?? '') && (a.href ?? '').startsWith('#'))) {
+      add(`unsupported class="header-anchor" on <${t}> outside a heading permalink`)
+    }
     if (t === 'br') {
       if (inside(n, (m) => /^h[1-6]$/.test(m.tagName!))) add('line break inside a heading')
       else if (n.parentNode?.tagName !== 'p') add(`unsupported <br> inside <${n.parentNode?.tagName}>`)
