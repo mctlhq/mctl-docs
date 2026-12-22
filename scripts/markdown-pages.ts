@@ -6,8 +6,7 @@
 //   dist/index.html                 -> dist/index.md                 (https://docs.mctl.ai/index.md)
 //
 // A copy sits at the page URL plus `.md`, and a directory page (`/api/`) at
-// `index.md` inside it. nginx also answers a page URL with its copy when the
-// request asks for `Accept: text/markdown`.
+// `index.md` inside it. HTML pages link to their copy (Link rel=alternate).
 //
 // The Markdown is converted from the built HTML, so it can never drift from
 // what people see, Vue components included. parse5 takes the page's content
@@ -79,8 +78,9 @@ const SKIP_CLASS = ['header-anchor', 'lang', 'copy']
 const attrs = (node: El) => Object.fromEntries((node.attrs ?? []).map((a) => [a.name, a.value]))
 const classes = (node: El) => (attrs(node).class ?? '').split(/\s+/).filter(Boolean)
 const textNode = (value: string, parentNode: El): El => ({ nodeName: '#text', value, parentNode })
+// Text as displayed in code: a <br> is a line break.
 const textOf = (node: El): string =>
-  node.nodeName === '#text' ? node.value ?? '' : (node.childNodes ?? []).map(textOf).join('')
+  node.nodeName === '#text' ? node.value ?? '' : node.tagName === 'br' ? '\n' : (node.childNodes ?? []).map(textOf).join('')
 
 function element(tagName: string, parentNode: El, children: (El | string)[], attrList: Record<string, string> = {}): El {
   const el: El = {
@@ -165,6 +165,9 @@ function rewrite(child: El, parent: El): El[] | null {
     const blocks = (find(child, (n) => classes(n).includes('blocks'))?.childNodes ?? []).filter((n) => n.tagName)
     const out: El[] = []
     blocks.forEach((b, i) => {
+      // Blocks pair with tabs by position, as VitePress pairs them; a hidden
+      // block publishes nothing, its label included.
+      if (hidden(b)) return
       if (labels[i]) out.push(label(labels[i], parent))
       out.push(...(rewrite(b, parent) ?? [b]))
     })
@@ -349,12 +352,12 @@ export function generate(distDir: string): string[] {
   return pages
 }
 
-/** Problems with one copy's agent block and heading. */
+/** Problems with one copy's agent block and body. */
 export function checkCopy(copy: string): string[] {
   const problems: string[] = []
   if (!copy.startsWith(AGENT_BLOCK + '\n')) problems.push('does not start with the agent block and a blank line')
   if (!AGENT_BLOCK_RE.test(copy)) problems.push('agent block does not match the strip regex')
-  if (!/^# \S/.test(copy.replace(AGENT_BLOCK_RE, ''))) problems.push('body does not start with a # heading')
+  if (!copy.replace(AGENT_BLOCK_RE, '').trim()) problems.push('has no content')
   return problems
 }
 
@@ -377,7 +380,13 @@ export function verifyDist(distDir: string, sources?: string[]): string[] {
       problems.push(`${page}: no Markdown copy at /${copy}`)
       continue
     }
-    for (const p of checkCopy(readFileSync(join(distDir, copy), 'utf8'))) problems.push(`/${copy}: ${p}`)
+    const text = readFileSync(join(distDir, copy), 'utf8')
+    for (const p of checkCopy(text)) problems.push(`/${copy}: ${p}`)
+    // The copy must be exactly what its page converts to now: a stale,
+    // edited or truncated copy fails.
+    const html = readFileSync(join(distDir, page), 'utf8')
+    const expected = AGENT_BLOCK + '\n' + htmlToMarkdown(html, pageOf(page).url).markdown
+    if (text !== expected) problems.push(`/${copy}: differs from its page ${page} (stale or truncated)`)
   }
   for (const md of walk(distDir).filter((p) => p.endsWith('.md'))) {
     if (!copies.has(md)) problems.push(`/${md}: no page for this copy`)

@@ -117,6 +117,13 @@ describe('htmlToMarkdown', () => {
     expect(out).toBe('# T\n\n````yaml\na: ${{ x }}\n```\n````\n')
   })
 
+  test('a hidden code-group block publishes nothing, and <br> in a bare pre is a line break', () => {
+    const out = md('<h1>T</h1><div class="vp-code-group"><div class="tabs"><label>A</label><label>B</label></div><div class="blocks">' +
+      '<div class="language-bash" hidden><pre><code>echo private</code></pre></div>' +
+      '<div class="language-bash"><pre><code>echo b</code></pre></div></div></div><pre>echo one<br>echo two</pre>')
+    expect(out).toBe('# T\n\n**B**\n\n```bash\necho b\n```\n\n```\necho one\necho two\n```\n')
+  })
+
   test('code groups label each block with its tab', () => {
     const out = md('<h1>T</h1><div class="vp-code-group"><div class="tabs"><input type="radio"><label>Deploy</label>' +
       '<input type="radio"><label>Rollback</label></div><div class="blocks">' +
@@ -185,10 +192,12 @@ describe('htmlToMarkdown', () => {
   })
 })
 
-test('checkCopy wants the block, a blank line and a # heading', () => {
+test('checkCopy wants the block, a blank line and some content', () => {
   expect(checkCopy(AGENT_BLOCK + '\n# T\n')).toEqual([])
+  // A page may open with a paragraph before its heading.
+  expect(checkCopy(AGENT_BLOCK + '\nIntro.\n\n# T\n')).toEqual([])
   expect(checkCopy('# T\n')).toContain('does not start with the agent block and a blank line')
-  expect(checkCopy(AGENT_BLOCK + '\nText\n')).toContain('body does not start with a # heading')
+  expect(checkCopy(AGENT_BLOCK + '\n\n')).toContain('has no content')
 })
 
 test('generate writes a copy for every built page and verifyDist checks them', () => {
@@ -206,6 +215,11 @@ test('generate writes a copy for every built page and verifyDist checks them', (
 
   expect(verifyDist(dist, ['index.md', 'mcp/connecting.md', 'api/index.md', 'guides/missing.md']))
     .toEqual(['guides/missing.md: not built (no guides/missing.html)'])
+
+  // A copy cut after its heading, or edited, no longer matches its page.
+  write(dist, 'mcp/connecting.md', AGENT_BLOCK + '\n# Connect\n')
+  expect(verifyDist(dist)).toEqual(['/mcp/connecting.md: differs from its page mcp/connecting.html (stale or truncated)'])
+  generate(dist)
 
   rmSync(join(dist, 'api/index.md'))
   write(dist, 'stray.md', AGENT_BLOCK + '\n# Stray\n')
@@ -272,42 +286,4 @@ test('llms.txt lists exactly the copies of the docs pages and says how to strip 
     .map((f) => 'https://docs.mctl.ai' + markdownPath(relative(DOCS, f)))
     .sort()
   expect(listed).toEqual(pages)
-})
-
-// The Accept regexes of nginx.conf, run here with the cases probed against
-// nginx itself (PCRE and JS agree on the constructs they use).
-test('nginx negotiates Markdown only for the text/markdown media range without q=0', () => {
-  const conf = readFileSync(join(import.meta.dir, '..', 'nginx.conf'), 'utf8')
-  const block = /map \$http_accept \$accept_markdown \{([^]*?)\n\}/.exec(conf)![1]
-  const rules = [...block.matchAll(/^\s*'~\*((?:[^'\\]|\\.)*)' ([01]);$/gm)].map(([, rx, v]) => ({
-    re: new RegExp(rx.replace(/\\(.)/g, '$1'), 'i'),
-    value: v,
-  }))
-  expect(rules.map((r) => r.value)).toEqual(['0', '1'])
-  const negotiate = (accept: string) => rules.find((r) => r.re.test(accept))?.value ?? '0'
-  const cases: Record<string, string> = {
-    'text/markdown': '1',
-    'text/markdown, text/html': '1',
-    'text/html,, text/markdown': '1',
-    ', text/markdown': '1',
-    'text/html,, text/markdown;q=0': '0',
-    'text/html, */*;q=0.8, text/markdown': '1',
-    'text/markdown; q=0.5, text/html': '1',
-    'TEXT/Markdown ;q=0.9': '1',
-    'text/markdown;x-q0': '1',
-    'text/markdown;x-q=0': '1',
-    "application/x`custom, text/markdown": '1',
-    "application/x'c$1, text/markdown": '1',
-    'text/html': '0',
-    '': '0',
-    'text/html, text/markdown;q=0': '0',
-    'text/markdown;q=0.0, text/html': '0',
-    'text/markdown; charset=utf-8; q=0': '0',
-    'text/markdown;x-q0;q=0': '0',
-    'text/html, text/markdown-example': '0',
-    'application/xtext/markdown': '0',
-    'text/html;x="a, text/markdown, y"': '0',
-    'text/html;x="a\\", text/markdown, b"': '0',
-  }
-  for (const [accept, want] of Object.entries(cases)) expect({ accept, got: negotiate(accept) }).toEqual({ accept, got: want })
 })

@@ -24,7 +24,7 @@
 
 ## Markdown copies
 
-Every page has a Markdown copy at its URL plus `.md`; a directory page such as `/getting-started/` has it at `/getting-started/index.md`, and the home page at `/index.md`. A page URL requested with `Accept: text/markdown` answers with its copy. Each copy starts with the same short front-matter block whose only key is `agent`; strip it before comparing page versions.
+Every page has a Markdown copy at its URL plus `.md`; a directory page such as `/getting-started/` has it at `/getting-started/index.md`, and the home page at `/index.md`. Each copy starts with the same short front-matter block whose only key is `agent`; strip it before comparing page versions.
 
 - [Platform documentation](https://docs.mctl.ai/index.md)
 - [REST API](https://docs.mctl.ai/api/index.md)
