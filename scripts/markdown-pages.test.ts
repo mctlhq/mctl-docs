@@ -124,6 +124,18 @@ describe('htmlToMarkdown', () => {
     expect(out).toBe('# T\n\n**B**\n\n```bash\necho b\n```\n\n```\necho one\necho two\n```\n')
   })
 
+  test('a code group publishes nothing from a hidden wrapper, and cleans blocks it keeps as they are', () => {
+    const out = md('<h1>T</h1><div class="vp-code-group"><div class="tabs"><label>A</label><label>B</label></div>' +
+      '<div class="blocks" hidden><div class="language-bash"><pre><code>private</code></pre></div></div></div>' +
+      '<div class="vp-code-group"><div class="tabs"><label>Note</label></div><div class="blocks">' +
+      '<div><p>See <a href="javascript:x">this</a><span hidden> secret</span>.</p></div></div></div>')
+    expect(out).toBe('# T\n\n**Note**\n\nSee this.\n')
+  })
+
+  test('strikethrough keeps its meaning', () => {
+    expect(md('<h1>T</h1><p><del>Run this command</del> Use the portal.</p>')).toBe('# T\n\n~Run this command~ Use the portal.\n')
+  })
+
   test('code groups label each block with its tab', () => {
     const out = md('<h1>T</h1><div class="vp-code-group"><div class="tabs"><input type="radio"><label>Deploy</label>' +
       '<input type="radio"><label>Rollback</label></div><div class="blocks">' +

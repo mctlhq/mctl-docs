@@ -24,7 +24,7 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { parse, serialize } from 'parse5'
 import TurndownService from 'turndown'
-import { tables } from 'turndown-plugin-gfm'
+import { strikethrough, tables } from 'turndown-plugin-gfm'
 import { getMarkdownFiles } from './generate-llms-full'
 
 export const ORIGIN = 'https://docs.mctl.ai'
@@ -144,7 +144,8 @@ export function linkTarget(href: string | undefined, pageUrl: string): string | 
 }
 
 // VitePress-specific blocks, rewritten into plain HTML that turndown knows.
-function rewrite(child: El, parent: El): El[] | null {
+// `cleanChild` cleans an element that is kept as it is, like any other.
+function rewrite(child: El, parent: El, cleanChild: (el: El) => void): El[] | null {
   const cls = classes(child)
   // Mermaid diagrams render in the browser from data-mermaid: keep the source.
   if (cls.includes('mermaid-diagram')) {
@@ -178,11 +179,19 @@ function rewrite(child: El, parent: El): El[] | null {
     const blocks = (find(child, (n) => classes(n).includes('blocks'))?.childNodes ?? []).filter((n) => n.tagName)
     const out: El[] = []
     blocks.forEach((b, i) => {
-      // Blocks pair with tabs by position, as VitePress pairs them; a hidden
-      // block publishes nothing, its label included.
-      if (hidden(b)) return
+      // Blocks pair with tabs by position, as VitePress pairs them. A block
+      // that is hidden, or sits in a hidden wrapper inside the group,
+      // publishes nothing, its label included.
+      for (let n: El | null | undefined = b; n && n !== child; n = n.parentNode) {
+        if (hidden(n)) return
+      }
       if (labels[i]) out.push(label(labels[i], parent))
-      out.push(...(rewrite(b, parent) ?? [b]))
+      const rewritten = rewrite(b, parent, cleanChild)
+      if (rewritten) out.push(...rewritten)
+      else {
+        cleanChild(b)
+        out.push(b)
+      }
     })
     return out
   }
@@ -227,7 +236,7 @@ function clean(node: El, ctx: Context, inCode = false): void {
     if (hidden(child) || SKIP.has(child.tagName)) continue
     const tab = ctx.tabLabel(child)
     if (tab) out.push(label(tab, node))
-    const rewritten = rewrite(child, node)
+    const rewritten = rewrite(child, node, (el) => clean(el, ctx, inCode))
     if (rewritten) {
       out.push(...rewritten)
       continue
@@ -279,7 +288,7 @@ function service(): TurndownService {
   // included, becomes `\|` so it does not split the cell. Backslashes stay
   // as they are: GFM turns exactly `\|` back into `|` before reading the cell,
   // so `a\|b` written as `a\\|b` reads as `a\|b` again.
-  td.use(tables)
+  td.use([tables, strikethrough])
   td.addRule('tableCell', {
     filter: ['th', 'td'],
     replacement: (content, node) => {
