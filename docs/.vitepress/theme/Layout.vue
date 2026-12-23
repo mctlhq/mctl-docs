@@ -16,6 +16,7 @@
               <a href="https://alice.mctl.ai/en/">Alice</a>
               <a href="https://jf.mctl.ai/">Job Feed</a>
               <a href="https://academy.mctl.ai/">Academy</a>
+              <a class="mx-more" href="https://docs.mctl.ai/" aria-current="true">Docs</a>
             </div>
             <a href="https://docs.mctl.ai/" aria-current="true">Docs</a>
           </nav>
