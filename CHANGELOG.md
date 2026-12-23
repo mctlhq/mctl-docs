@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.81](https://github.com/mctlhq/mctl-docs/compare/0.1.80...0.1.81) (2026-12-23)
+
+
+### Features
+
+* **docs:** serve Markdown copies of the pages for AI agents ([efca33e](https://github.com/mctlhq/mctl-docs/commit/efca33e8a89a5183ff4a54c97ef646615d792642))
+
+
+### Bug Fixes
+
+* **docs:** remove this run's copies when a write fails ([5bdac02](https://github.com/mctlhq/mctl-docs/commit/5bdac020c8fb09894b0b6447b52e775c61842baf))
+
 ## [0.1.80](https://github.com/mctlhq/mctl-docs/compare/0.1.79...0.1.80) (2026-12-23)
 
 
