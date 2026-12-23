@@ -90,6 +90,8 @@ const textNode = (value: string, parentNode: El): El => ({ nodeName: '#text', va
 const textOf = (node: El): string =>
   node.nodeName === '#text' ? node.value ?? '' : (node.childNodes ?? []).map(textOf).join('')
 const elements = (node: El) => (node.childNodes ?? []).filter((n) => n.tagName)
+/** Non-empty text with no elements in it. */
+const plainText = (node: El) => !elements(node).length && Boolean(textOf(node).trim())
 const langOf = (node: El) => classes(node).map((c) => /^language-(\S+)$/.exec(c)?.[1]).find(Boolean)
 // A language name that is safe on a fence line.
 const LANGUAGE = /^[A-Za-z0-9_+.#-]+$/
@@ -195,16 +197,21 @@ export function checkSupported(root: El): string[] {
     // Buttons are dropped, so only the ones whose text means nothing in a
     // copy pass: a code block's copy button, McpSetup's copy buttons (text
     // "copy") and its tab buttons, whose text labels the panels.
-    const copyButton = (classes(n).includes('copy') && highlighted(n.parentNode!)) ||
+    // A code block's copy button is empty; McpSetup's copy button says only
+    // "copy"; a tab button is plain text, published as its panel's label.
+    const copyButton = (classes(n).includes('copy') && highlighted(n.parentNode!) && !textOf(n).trim()) ||
       (classes(n).includes('btn-copy') && textOf(n).trim().toLowerCase() === 'copy')
-    if (t === 'button' && !(copyButton || a.role === 'tab')) {
-      add('unsupported <button>: only copy buttons and McpSetup tabs')
+    if (t === 'button' && !(copyButton || (a.role === 'tab' && plainText(n)))) {
+      add('unsupported <button>: only empty or "copy" copy buttons and plain-text McpSetup tabs')
     }
     if (t === 'input' && !(a.type === 'radio' && inside(n, (m) => classes(m).includes('tabs')))) add('unsupported <input>: only code-group tab radios')
     // The chrome clean() drops: the language badge of a highlighted block and
     // a heading's permalink. The same classes anywhere else would lose text.
     if (classes(n).includes('lang') && !(t === 'span' && highlighted(n.parentNode!))) {
       add(`unsupported class="lang" on <${t}> outside a highlighted block`)
+    } else if (classes(n).includes('lang') && textOf(n) !== (langOf(n.parentNode!) ?? '')) {
+      // The badge is dropped because the fence carries the language: it must say nothing else.
+      add(`language badge "${textOf(n)}" differs from the block's language`)
     }
     // A permalink holds no text (VitePress writes a zero-width space).
     if (classes(n).includes('header-anchor') &&
@@ -269,6 +276,8 @@ export function checkSupported(root: El): string[] {
       if (!shaped || !labels.length || labels.length !== items.length || !items.every(highlighted) || !paired) {
         add('unsupported code group: only tabs and blocks, one label per highlighted block')
       }
+      // A label is published as bold text, so it may hold only plain text.
+      if (labels.some((l) => !plainText(l))) add('unsupported code-group label: plain text only')
     }
     // A diagram is an empty <div> with its source in data-mermaid.
     if (classes(n).includes('mermaid-diagram') && (!(attrs(n)['data-mermaid'] ?? '').trim() || (n.childNodes ?? []).length)) {

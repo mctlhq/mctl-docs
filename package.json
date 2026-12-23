@@ -7,7 +7,7 @@
     "dev": "vitepress dev docs",
     "generate:llms": "bun run scripts/generate-llms-full.ts",
     "generate:markdown": "bun run scripts/markdown-pages.ts",
-    "build": "bun run test && bun run generate:llms && vitepress build docs && bun run generate:markdown",
+    "build": "bun run generate:llms && vitepress build docs && bun run generate:markdown && bun run test",
     "preview": "vitepress preview docs",
     "test": "bun test ./docs/.vitepress/theme/mermaid-links.test.ts ./docs/.vitepress/canonical.test.ts ./docs/.vitepress/social.test.ts ./scripts/csp-hashes.test.ts ./scripts/generate-llms-full.test.ts ./scripts/markdown-pages.test.ts"
   },

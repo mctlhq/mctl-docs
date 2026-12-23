@@ -348,17 +348,36 @@ describe('unsupported markup fails', () => {
     expect(problems('<p role="button">x</p>')).toEqual(['unsupported role="button" on <p>'])
   })
 
+  test('content that clean() would drop: label, tab and button text, language badges', () => {
+    const tab = (inner: string) => `<div role="tablist"><button role="tab" id="mcp-tab-a">${inner}</button></div>` +
+      '<div role="tabpanel" aria-labelledby="mcp-tab-a"><p>a</p></div>'
+    const button = 'unsupported <button>: only empty or "copy" copy buttons and plain-text McpSetup tabs'
+    expect(problems(tab('A<a href="/x">x</a>'))).toEqual([button])
+    expect(problems(tab(''))).toEqual([button])
+    expect(problems('<div class="language-sh"><button class="copy">Run it</button><pre><code>x</code></pre></div>')).toEqual([button])
+    expect(problems('<div class="language-sh"><span class="lang">bash</span><pre><code>x</code></pre></div>'))
+      .toEqual(['language badge "bash" differs from the block\'s language'])
+    expect(problems('<div class="language-sh"><button class="copy"></button><span class="lang">sh</span><pre><code>x</code></pre></div>'))
+      .toEqual([])
+    const group = (label: string) => '<div class="vp-code-group"><div class="tabs"><input type="radio" id="a">' +
+      `<label for="a">${label}</label></div><div class="blocks"><div class="language-sh"><pre><code>x</code></pre></div></div></div>`
+    expect(problems(group('Deploy'))).toEqual([])
+    expect(problems(group('<a href="/guides/services">Deploy</a>'))).toEqual(['unsupported code-group label: plain text only'])
+    expect(problems(group('<strong>Deploy</strong>'))).toEqual(['unsupported code-group label: plain text only'])
+    expect(problems(group(''))).toEqual(['unsupported code-group label: plain text only'])
+  })
+
   test('controls other than copy buttons, tab buttons and code-group radios', () => {
     expect(problems('<p><button class="copy">Python</button><button class="btn-copy">Deploy</button></p>' +
       '<div role="tablist"><button role="tab" id="mcp-tab-a">A</button></div><div role="tabpanel" aria-labelledby="mcp-tab-a"></div>')).toEqual([
-      'unsupported <button>: only copy buttons and McpSetup tabs',
+      'unsupported <button>: only empty or "copy" copy buttons and plain-text McpSetup tabs',
     ])
     expect(problems('<button role="tab" id="mcp-tab-a">A</button>')).toEqual(['unsupported role="tab" on <button>'])
     // Every tab needs a panel that names it.
     expect(problems('<div role="tablist"><button role="tab" id="mcp-tab-a">A</button><button role="tab" id="mcp-tab-b">B</button></div>' +
       '<div role="tabpanel" aria-labelledby="mcp-tab-a"><p>a</p></div>')).toEqual(['unsupported role="tab" on <button>'])
     expect(problems('<button>Go</button><div class="tabs"><input type="text"></div>')).toEqual([
-      'unsupported <button>: only copy buttons and McpSetup tabs',
+      'unsupported <button>: only empty or "copy" copy buttons and plain-text McpSetup tabs',
       'unsupported <input>: only code-group tab radios',
     ])
   })
@@ -609,7 +628,8 @@ test('generate fails on VitePress syntax left in a page', () => {
   expect(() => generate(dist)).toThrow('a.html: unrendered ::: container: ::: tipp')
 })
 
-// Runs when a local build exists. It converts a copy of the built pages, so
+// Runs when a build exists (`bun run build` runs the tests after building). It
+// converts a copy of the built pages, so
 // stale or broken copies in dist (which the build regenerates) do not fail
 // it; the Docker build runs the same checks in scripts/markdown-pages.ts.
 test.skipIf(!existsSync(join(DIST, 'index.html')))(
