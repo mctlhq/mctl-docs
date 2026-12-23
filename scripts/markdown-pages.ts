@@ -224,6 +224,10 @@ export function checkSupported(root: El): string[] {
     const extra = Object.keys(a).filter((k) => !k.startsWith('data-v-') && !(ATTRIBUTES[t] ?? []).includes(k))
     if (extra.length) add(`unsupported attributes: <${t} ${extra.join(' ')}>`)
     if ('aria-label' in a && !classes(n).includes('header-anchor')) add(`unsupported attributes: <${t} aria-label>`)
+    // Buttons are dropped: the only tooltip they may carry is VitePress's own.
+    if (t === 'button' && 'title' in a && !(a.title === 'Copy Code' && classes(n).includes('copy'))) {
+      add(`unsupported attributes: <button title="${a.title}">`)
+    }
     if (t === 'br') {
       if (inside(n, (m) => /^h[1-6]$/.test(m.tagName!))) add('line break inside a heading')
       else if (n.parentNode?.tagName !== 'p') add(`unsupported <br> inside <${n.parentNode?.tagName}>`)
@@ -406,7 +410,7 @@ function leadingMarker(text: string): string {
 // (plus Vue's data-v-*; aria-label only on a heading's permalink).
 const ATTRIBUTES: Record<string, string[]> = {
   a: ['href', 'class', 'rel', 'target', 'aria-label'], article: ['class'],
-  button: ['aria-controls', 'aria-selected', 'class', 'id', 'role', 'title'],
+  button: ['aria-controls', 'aria-selected', 'class', 'id', 'role', 'title'], // title only "Copy Code", below
   div: ['aria-labelledby', 'class', 'data-mermaid', 'id', 'role', 'style'],
   h1: ['id', 'tabindex'], h2: ['id', 'tabindex'], h3: ['id', 'tabindex'], h4: ['id', 'tabindex'], h5: ['id', 'tabindex'],
   h6: ['id', 'tabindex'], input: ['checked', 'id', 'name', 'type'], label: ['data-title', 'for'], p: ['class'],

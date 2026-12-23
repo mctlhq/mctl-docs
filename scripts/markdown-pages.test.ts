@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, statSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { getMarkdownFiles } from './generate-llms-full'
@@ -395,6 +395,9 @@ describe('unsupported markup fails', () => {
 
   test('attributes the copy would lose, on any element', () => {
     expect(problems('<p><span title="Requires workspace admin access">Deploy</span></p>')).toEqual(['unsupported attributes: <span title>'])
+    expect(problems('<div class="code-block-wrap"><pre>x</pre><button class="btn-copy" title="Requires workspace admin access">copy</button></div>'))
+      .toEqual(['unsupported attributes: <button title="Requires workspace admin access">'])
+    expect(problems('<div class="language-sh"><button title="Copy Code" class="copy"></button><pre><code>x</code></pre></div>')).toEqual([])
     expect(problems('<h2 title="t">T</h2><p lang="de">x</p>')).toEqual(['unsupported attributes: <h2 title>', 'unsupported attributes: <p lang>'])
   })
 
@@ -691,12 +694,14 @@ test('generate fails on VitePress syntax left in a page', () => {
 // an incomplete build and fails, and one that cannot be read throws.
 const built = (() => {
   try {
-    if (!statSync(DIST).isDirectory()) throw new Error(`${DIST} exists but is not a directory`)
-    return true
+    lstatSync(DIST)
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return false
     throw e
   }
+  // Something is there: it must be a directory (a dangling link throws).
+  if (!statSync(DIST).isDirectory()) throw new Error(`${DIST} exists but is not a directory`)
+  return true
 })()
 test.skipIf(!built)(
   'the built site converts to a valid copy of every page, with one identical block',
@@ -707,8 +712,10 @@ test.skipIf(!built)(
     // With the docs sources, so a partial build fails too.
     const sources = (await getMarkdownFiles(DOCS)).map((f) => relative(DOCS, f).split('\\').join('/'))
     expect(verifyDist(dist, sources)).toEqual([])
+    const found = Bun.spawnSync(['find', dist, '-name', '*.md'])
+    expect(found.exitCode).toBe(0)
     const blocks = new Set(
-      (Bun.spawnSync(['find', dist, '-name', '*.md']).stdout.toString().trim().split('\n'))
+      found.stdout.toString().trim().split('\n')
         .map((f) => AGENT_BLOCK_RE.exec(readFileSync(f, 'utf8'))?.[0]),
     )
     expect([...blocks]).toEqual([AGENT_BLOCK + '\n'])
