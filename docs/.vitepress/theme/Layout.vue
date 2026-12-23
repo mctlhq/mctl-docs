@@ -92,7 +92,7 @@ function moveAppsFocus() {
   const hadFocus = appsFocused
   closeApps()
   if (!hadFocus) return
-  Array.from(document.querySelectorAll<HTMLElement>(APPS_BUTTON)).find(item => item.getClientRects().length)?.focus()
+  Array.from(document.querySelectorAll<HTMLElement>(APPS_BUTTON)).find(item => item.getClientRects().length)?.focus({ preventScroll: true })
 }
 
 let dockFrame = 0
