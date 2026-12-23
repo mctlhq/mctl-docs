@@ -21,7 +21,7 @@
 // It holds only fixed URLs, is byte-identical on every page, changes only when
 // an endpoint changes, and its only top-level key is `agent`: readers strip
 // front matter of exactly that shape (AGENT_BLOCK_RE) before hashing.
-import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { lstatSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import MarkdownIt from 'markdown-it'
 import { parse, parseFragment, serialize } from 'parse5'
@@ -834,8 +834,31 @@ export function generate(distDir: string, sources: string[]): string[] {
   }
   // Nothing is written unless every page converts.
   if (problems.length) throw new Error(problems.join('\n'))
-  // Any error while writing fails the build, which is then rebuilt from scratch.
-  for (const [copy, text] of copies) writeFileSync(join(distDir, copy), text, { flag: 'wx' })
+  // Every copy this run writes is new (none existed above, and 'wx' never
+  // overwrites), so a failed write removes them all: nothing is left half
+  // written. A path is recorded before its write, since the write can fail
+  // after creating the file. A write refused because the file already
+  // exists created nothing of ours, so that path is not removed.
+  const written: string[] = []
+  for (const [copy, text] of copies) {
+    const path = join(distDir, copy)
+    written.push(path)
+    try {
+      writeFileSync(path, text, { flag: 'wx' })
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') written.pop()
+      const left: string[] = []
+      for (const done of written) {
+        try {
+          unlinkSync(done)
+        } catch (e) {
+          if ((e as NodeJS.ErrnoException).code !== 'ENOENT') left.push(`${relative(distDir, done)}: ${(e as Error).message}`)
+        }
+      }
+      const message = `/${copy}: ${(error as Error).message}`
+      throw new Error(left.length ? `${message}\ncould not remove:\n${left.join('\n')}` : message, { cause: error })
+    }
+  }
   return pages.map((p) => p.html)
 }
 

@@ -1,5 +1,6 @@
-import { describe, expect, test } from 'bun:test'
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, statSync, symlinkSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { describe, expect, spyOn, test } from 'bun:test'
+import * as fs from 'node:fs'
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, statSync, symlinkSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative, sep } from 'node:path'
 import { getMarkdownFiles } from './generate-llms-full'
@@ -637,6 +638,40 @@ test('generate writes nothing when dist holds a stray page or copy', () => {
   expect(Bun.spawnSync(['mkfifo', join(dist, 'index.html')]).exitCode).toBe(0)
   expect(() => generate(dist, ['index.md'])).toThrow('index.html: not a regular file or directory')
   expect(verifyDist(dist, ['index.md'])).toEqual(['index.html: not a regular file or directory'])
+})
+
+// Root ignores directory permissions (the Docker build runs as root), so
+// there the unwritable directory cannot fail a write.
+test.skipIf(process.getuid?.() === 0)('generate removes every copy it wrote when a write fails', () => {
+  const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
+  write(dist, 'index.html', doc('<h1>Home</h1>'))
+  write(dist, 'z/index.html', doc('<h1>Z</h1>'))
+  chmodSync(join(dist, 'z'), 0o555)
+  try {
+    expect(() => generate(dist, ['index.md', 'z/index.md'])).toThrow('/z/index.md: ')
+    expect(existsSync(join(dist, 'index.md'))).toBe(false)
+    expect(existsSync(join(dist, 'z', 'index.md'))).toBe(false)
+  } finally {
+    chmodSync(join(dist, 'z'), 0o755)
+  }
+})
+
+test('generate removes a copy whose write failed after creating it', () => {
+  const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
+  write(dist, 'index.html', doc('<h1>Home</h1>'))
+  write(dist, 'z/index.html', doc('<h1>Z</h1>'))
+  const real = fs.writeFileSync
+  const spy = spyOn(fs, 'writeFileSync').mockImplementation(((path: string, data: string, options: fs.WriteFileOptions) => {
+    real(path, data, options)
+    if (path.endsWith(join('z', 'index.md'))) throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' })
+  }) as typeof fs.writeFileSync)
+  try {
+    expect(() => generate(dist, ['index.md', 'z/index.md'])).toThrow('/z/index.md: ENOSPC')
+  } finally {
+    spy.mockRestore()
+  }
+  expect(existsSync(join(dist, 'index.md'))).toBe(false)
+  expect(existsSync(join(dist, 'z', 'index.md'))).toBe(false)
 })
 
 test('generate never overwrites an existing copy', () => {
