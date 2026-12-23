@@ -615,6 +615,15 @@ function regenerate(dist: string) {
   return generate(dist, sources)
 }
 
+test('generate writes nothing when dist holds a stray page or copy', () => {
+  const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
+  write(dist, 'index.html', doc('<h1>Home</h1>'))
+  write(dist, 'old.html', doc('<h1>Old</h1>'))
+  write(dist, 'notes.md', 'stray\n')
+  expect(() => generate(dist, ['index.md'])).toThrow('/notes.md: no page for this copy\nold.html: no docs source for this page')
+  expect(existsSync(join(dist, 'index.md'))).toBe(false)
+})
+
 test('generate never overwrites an existing copy', () => {
   const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
   write(dist, 'index.html', doc('<h1>Home</h1>'))

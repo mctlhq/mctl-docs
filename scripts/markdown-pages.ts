@@ -757,6 +757,25 @@ export function sourcePages(sources: string[]): Page[] {
   return pages
 }
 
+/**
+ * Files in dist that belong to no docs page: a .md file that is the copy
+ * of no page, and an HTML page (404 aside) with no source, for which nginx
+ * would advertise a copy that does not exist.
+ */
+function strayFiles(distDir: string, pages: Page[]): string[] {
+  const problems: string[] = []
+  const copies = new Set(pages.map((p) => p.copy))
+  const htmls = new Set(pages.map((p) => p.html))
+  const files = (readdirSync(distDir, { recursive: true }) as string[]).map((f) => f.split(sep).join('/')).sort()
+  for (const md of files.filter((f) => f.endsWith('.md'))) {
+    if (!copies.has(md)) problems.push(`/${md}: no page for this copy`)
+  }
+  for (const html of files.filter((f) => f.endsWith('.html') && f !== '404.html')) {
+    if (!htmls.has(html)) problems.push(`${html}: no docs source for this page`)
+  }
+  return problems
+}
+
 /** A built page's HTML, or null when it was not built. */
 function builtHtml(distDir: string, page: Page): string | null {
   try {
@@ -791,6 +810,10 @@ export function generate(distDir: string, sources: string[]): string[] {
     for (const p of converted.problems) problems.push(`${page.html}: ${p}`)
     copies.push([page.copy, AGENT_BLOCK + '\n' + converted.markdown])
   }
+  // Every dist-level check verifyDist() makes that needs no copy runs
+  // here too (missing pages above, stray copies and pages here), so a run
+  // that verification would reject writes nothing.
+  problems.push(...strayFiles(distDir, pages))
   // generate() writes into a fresh build only: an existing copy is never
   // overwritten, so a failed write cannot leave old and new copies mixed.
   for (const [copy] of copies) {
@@ -853,18 +876,7 @@ export function verifyDist(distDir: string, sources: string[]): string[] {
       }
     }
   }
-  // Any other .md file in dist is a copy of no docs page.
-  const copies = new Set(pages.map((p) => p.copy))
-  const files = (readdirSync(distDir, { recursive: true }) as string[]).map((f) => f.split(sep).join('/'))
-  for (const md of files.filter((f) => f.endsWith('.md')).sort()) {
-    if (!copies.has(md)) problems.push(`/${md}: no page for this copy`)
-  }
-  // Any other HTML page (404 aside) has no source: nginx would advertise a
-  // copy for it that does not exist.
-  const htmls = new Set(pages.map((p) => p.html))
-  for (const html of files.filter((f) => f.endsWith('.html') && f !== '404.html').sort()) {
-    if (!htmls.has(html)) problems.push(`${html}: no docs source for this page`)
-  }
+  problems.push(...strayFiles(distDir, pages))
   return problems
 }
 
