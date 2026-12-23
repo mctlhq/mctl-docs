@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.1.82](https://github.com/mctlhq/mctl-docs/compare/0.1.81...0.1.82) (2026-12-23)
+
+
+### Features
+
+* **docs:** use the shared 0.28.0 header and neutral accent ([b689e26](https://github.com/mctlhq/mctl-docs/commit/b689e26cf66189b4ac6e132a40e4883130f4f9de))
+* **docs:** use the shared 0.28.0 header and neutral accent ([e8836cd](https://github.com/mctlhq/mctl-docs/commit/e8836cd5ddbb5ba9013163bad4573291e8519326))
+
+
+### Bug Fixes
+
+* **docs:** close the Apps menu on heading history and keep focus across layouts ([a1ed23d](https://github.com/mctlhq/mctl-docs/commit/a1ed23d7ddc1187d7e44a34748add4ff0042526a))
+* **docs:** close the Apps menu on page change, one Docs link in the fallback ([3c5b065](https://github.com/mctlhq/mctl-docs/commit/3c5b065f08dad07e13eb4d2c50cfdb8c68a01644))
+* **docs:** close the Apps menu when focus leaves it, keep early focus ([d506d96](https://github.com/mctlhq/mctl-docs/commit/d506d96de9f8447f7a7c9c849052ac2bdf167ea0))
+* **docs:** close the Apps menu when one of its links is followed ([1613db9](https://github.com/mctlhq/mctl-docs/commit/1613db958e453da2b91ee791c2bbb6bc7039e1fc))
+* **docs:** close the Apps menu when one of its links is followed ([8e47e76](https://github.com/mctlhq/mctl-docs/commit/8e47e76648924b4224dcb0ed2d512aae3d41777d))
+* **docs:** do not scroll the page when the Apps focus moves ([c3a3d5d](https://github.com/mctlhq/mctl-docs/commit/c3a3d5d18fdd821237baa6681985337b88527335))
+* **docs:** keep focus on the visible Apps button and close the menu on links ([b8f166a](https://github.com/mctlhq/mctl-docs/commit/b8f166a37498d2161c3d3190a12a4bf76cbc7c18))
+* **docs:** keep the Docs link in the mobile menu ([72d5e8f](https://github.com/mctlhq/mctl-docs/commit/72d5e8f502dfc5daf8bf03604fbde6a23a6a6c46))
+* **docs:** keep the header on screen while the Apps menu is in use ([e576249](https://github.com/mctlhq/mctl-docs/commit/e5762497e756a7a6652513d236e53dee8b37476b))
+* **docs:** leave focus alone when the Apps button is off screen ([dfce46b](https://github.com/mctlhq/mctl-docs/commit/dfce46bbacb40b3754321e7413d3c75975a30026))
+* **docs:** move focus from any hidden header link to the visible menu button ([3138d2a](https://github.com/mctlhq/mctl-docs/commit/3138d2a1573565ccd70733836643e3e154544343))
+
 ## [0.1.81](https://github.com/mctlhq/mctl-docs/compare/0.1.80...0.1.81) (2026-12-23)
 
 
