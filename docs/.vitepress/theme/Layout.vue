@@ -68,16 +68,30 @@ function closeApps() {
   return true
 }
 
-// Each side of this width has its own menu button (same query as ecosystem.css).
-// The browser returns focus to the button that opened the menu, which is hidden
-// after crossing it, so hand focus to the one on screen.
+// Following a link with the keyboard is not an outside click for the popover.
+function closeAppsOnLink(event: Event) {
+  if (event.target instanceof Element && event.target.closest('a')) closeApps()
+}
+
+// Each side of this width has its own Apps button (same query as ecosystem.css).
+// Crossing it hides the one in use, open menu or not, so focus moves to the other.
+// The browser may drop focus from a hidden button before the query reports the
+// change, so remember it: losing focus while still on screen is a real move away.
 const NARROW = '(max-width: 960px)'
-function closeAppsOnLayoutChange() {
-  if (!closeApps()) return
-  const active = document.activeElement
-  if (active && active !== document.body && active.getClientRects().length) return
-  const buttons = document.querySelectorAll<HTMLElement>('.mx-head [popovertarget="mx-apps"]')
-  Array.from(buttons).find(button => button.getClientRects().length)?.focus()
+const APPS_BUTTON = '.mx-head [popovertarget="mx-apps"]'
+let appsFocused = false
+function trackAppsFocus(event: FocusEvent) {
+  const el = event.target
+  if (!(el instanceof Element)) return
+  const inApps = el.matches(`${APPS_BUTTON}, #mx-apps *`)
+  if (event.type === 'focusin') appsFocused = inApps
+  else if (inApps && el.getClientRects().length) appsFocused = false
+}
+function moveAppsFocus() {
+  const hadFocus = appsFocused
+  closeApps()
+  if (!hadFocus) return
+  Array.from(document.querySelectorAll<HTMLElement>(APPS_BUTTON)).find(item => item.getClientRects().length)?.focus()
 }
 
 let dockFrame = 0
@@ -126,8 +140,11 @@ onMounted(() => {
   window.addEventListener('scroll', schedulePlace, { passive: true })
   window.addEventListener('resize', schedulePlace)
   window.addEventListener('popstate', closeApps)
+  document.addEventListener('click', closeAppsOnLink, true)
+  document.addEventListener('focusin', trackAppsFocus)
+  document.addEventListener('focusout', trackAppsFocus)
   narrow = window.matchMedia(NARROW)
-  narrow.addEventListener('change', closeAppsOnLayoutChange)
+  narrow.addEventListener('change', moveAppsFocus)
   schedulePlace()
 })
 
@@ -136,7 +153,10 @@ onBeforeUnmount(() => {
   window.removeEventListener('scroll', schedulePlace)
   window.removeEventListener('resize', schedulePlace)
   window.removeEventListener('popstate', closeApps)
-  narrow?.removeEventListener('change', closeAppsOnLayoutChange)
+  document.removeEventListener('click', closeAppsOnLink, true)
+  document.removeEventListener('focusin', trackAppsFocus)
+  document.removeEventListener('focusout', trackAppsFocus)
+  narrow?.removeEventListener('change', moveAppsFocus)
   if (dockFrame) cancelAnimationFrame(dockFrame)
 })
 </script>
