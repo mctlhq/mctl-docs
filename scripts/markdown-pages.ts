@@ -727,9 +727,10 @@ function walk(dir: string, base = dir): string[] {
 export function builtPages(distDir: string): string[] {
   const pages = walk(distDir).filter((p) => p.endsWith('.html') && p !== '404.html')
   if (!pages.includes('index.html')) throw new Error(`${distDir} has no index.html: not a complete build`)
-  // A page named x.md.html would have its clean URL /x.md served as a Markdown copy.
-  const mdNamed = pages.find((p) => p.endsWith('.md.html'))
-  if (mdNamed) throw new Error(`${mdNamed}: a page name ending in .md clashes with the Markdown copy URLs; rename it`)
+  // A page or directory named x.md would have its clean URL /x.md served
+  // as a Markdown copy.
+  const mdNamed = pages.find((p) => p.replace(/\.html$/, '').split('/').some((seg) => seg.endsWith('.md')))
+  if (mdNamed) throw new Error(`${mdNamed}: a page or directory name ending in .md clashes with the Markdown copy URLs; rename it`)
   const set = new Set(pages)
   for (const p of pages) {
     const dirIndex = p.replace(/\.html$/, '/index.html')

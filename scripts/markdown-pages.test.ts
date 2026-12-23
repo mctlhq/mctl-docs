@@ -652,11 +652,13 @@ test('generate writes nothing when a page fails, and fails on invalid UTF-8', ()
   expect(verifyDist(dist)).toContain('/a.md: does not start with the agent block and a blank line')
 })
 
-test('a page whose name ends in .md fails: its clean URL would be a copy URL', () => {
-  const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
-  write(dist, 'index.html', doc('<h1>Home</h1>'))
-  write(dist, 'guides/client.md.html', doc('<h1>Client</h1>'))
-  expect(() => generate(dist)).toThrow('guides/client.md.html: a page name ending in .md clashes with the Markdown copy URLs; rename it')
+test('a page or directory whose name ends in .md fails: its clean URL would be a copy URL', () => {
+  for (const page of ['guides/client.md.html', 'guides/client.md/index.html', 'client.md/setup.html']) {
+    const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
+    write(dist, 'index.html', doc('<h1>Home</h1>'))
+    write(dist, page, doc('<h1>Client</h1>'))
+    expect(() => generate(dist)).toThrow(`${page}: a page or directory name ending in .md clashes with the Markdown copy URLs; rename it`)
+  }
 })
 
 test('a build without the home page fails instead of writing nothing', () => {
