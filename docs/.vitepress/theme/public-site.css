@@ -5,6 +5,8 @@ html.mx-site {
   --vp-nav-height: 0px;
   --site-gutter: 0px;
   --site-content-width: var(--mx-width);
+  /* 'Onest Fallback' (vitepress-bridge.css) keeps the font swap from moving text. */
+  --mx-type: 'Onest', 'Onest Fallback', system-ui, sans-serif;
   --vp-font-family-base: var(--mx-type);
   --font-display: var(--mx-type);
   --surface-bg: var(--mx-paper);
@@ -12,7 +14,11 @@ html.mx-site {
   --surface-fg-muted: var(--mx-muted);
   --surface-line: var(--mx-line);
   --surface-card: var(--mx-card);
-  --accent: var(--mx-accent);
+  /* No brand hue: the accent is the text color, as on every public site. */
+  --accent: var(--mx-mark);
+  --accent-highlight: color-mix(in srgb, var(--mx-mark) 86%, var(--mx-paper));
+  --accent-fg: var(--mx-paper);
+  --accent-soft: var(--mx-soft);
   --accent-text: var(--mx-accent);
   --vp-c-bg: var(--mx-paper);
   --vp-c-bg-alt: var(--mx-soft);
@@ -161,11 +167,17 @@ html.mx-site {
   border-bottom: 1px solid var(--mx-line);
 }
 
-/* The open site menu drops out of the bar. Raise the header above the
-   local-nav strip only while that menu is open, so the strip can stay
-   above the guide control the rest of the time. */
-.Layout .mx-head:has(.mx-links[data-open], .mx-directory .mx-picker:not([hidden])) {
-  z-index: 90;
+/* Above the page and the sidebar, below the docked search control. */
+.Layout .mx-head {
+  z-index: 70;
+}
+/* In a very short window the header scrolls away with the page. Keep it on screen
+   while the Apps menu or its button is in use, so focus is never out of sight. */
+@media (max-height: 24em) {
+  .Layout .mx-head:has(#mx-apps:popover-open, [popovertarget='mx-apps']:focus-visible) {
+    position: sticky;
+    top: 0;
+  }
 }
 
 .docs-home .VPLocalNav {
@@ -193,16 +205,23 @@ html.mx-site {
 }
 
 .mx-site .vp-doc h1 {
-  font-family: var(--mx-type);
-  font-weight: 630;
+  font-family: var(--mx-display);
+  font-weight: 300;
   font-size: clamp(2rem, 3.1vw, 2.65rem);
-  letter-spacing: -0.035em;
+  letter-spacing: -0.06em;
   line-height: 1.13;
   color: var(--mx-ink);
 }
 
-.mx-site .vp-doc :is(h2, h3) {
-  font-family: var(--mx-type);
+.mx-site .vp-doc h2 {
+  font-family: var(--mx-display);
+  font-weight: 400;
+  letter-spacing: -0.045em;
+}
+
+.mx-site .vp-doc h3 {
+  font-family: var(--mx-display);
+  font-weight: 500;
   letter-spacing: -0.025em;
 }
 
@@ -228,10 +247,10 @@ html.mx-site {
 
 .mx-home h1 {
   margin: 0;
-  font-family: var(--mx-type);
-  font-weight: 630;
+  font-family: var(--mx-display);
+  font-weight: 300;
   font-size: clamp(2rem, 3.1vw, 2.65rem);
-  letter-spacing: -0.035em;
+  letter-spacing: -0.06em;
   line-height: 1.13;
   color: var(--mx-ink);
 }
@@ -270,10 +289,10 @@ html.mx-site {
 
 .mx-home .appcard h2 {
   margin: 0;
-  font-family: var(--mx-type);
-  font-weight: 630;
+  font-family: var(--mx-display);
+  font-weight: 400;
   font-size: 1.35rem;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.045em;
   line-height: 1.2;
   color: var(--mx-ink);
 }
@@ -307,7 +326,6 @@ html.mx-site {
 
   .Layout .mx-head {
     grid-row: 1;
-    z-index: 70;
   }
 
   .Layout .VPLocalNav {
@@ -377,5 +395,17 @@ html.mx-site {
 
   .mx-home .appcard {
     padding: 1.25rem;
+  }
+}
+
+/* Without anchored popovers the directory is laid out in the header, next to
+   the Docs link itself, so the small-screen copy of that link stays hidden. The
+   shared sheet's own rule for it loses to its later `a:not(.mx-fallback)`. */
+@supports not (
+  selector(:popover-open) and (position-try-fallbacks: --mx-before-trigger) and (left: anchor(end))
+    and (position-anchor: --mx-invoker) and (anchor-scope: --mx-invoker)
+) {
+  .mx-head .mx-links .mx-picker .mx-more {
+    display: none;
   }
 }
