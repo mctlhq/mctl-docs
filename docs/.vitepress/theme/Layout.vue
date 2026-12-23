@@ -92,10 +92,7 @@ function moveAppsFocus() {
   const hadFocus = appsFocused
   closeApps()
   if (!hadFocus) return
-  const button = Array.from(document.querySelectorAll<HTMLElement>(APPS_BUTTON)).find(item => item.getClientRects().length)
-  // In a very short window the header scrolls away with the page. Focusing a
-  // button up there would either hide the focus or pull the reader to the top.
-  if (button && button.getBoundingClientRect().bottom > 0) button.focus({ preventScroll: true })
+  Array.from(document.querySelectorAll<HTMLElement>(APPS_BUTTON)).find(item => item.getClientRects().length)?.focus({ preventScroll: true })
 }
 
 let dockFrame = 0
