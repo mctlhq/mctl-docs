@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.80](https://github.com/mctlhq/mctl-docs/compare/0.1.79...0.1.80) (2026-12-23)
+
+
+### Bug Fixes
+
+* **docs:** connect deployment and onboarding guides ([f7b16c3](https://github.com/mctlhq/mctl-docs/commit/f7b16c395b8a3b918c9c4d75413fbe08c4d33b46))
+
+
+### Documentation
+
+* connect service deployment and onboarding guides ([ab14bd0](https://github.com/mctlhq/mctl-docs/commit/ab14bd00dbf54ed7f7d8d4ae1f532ad71dc97817))
+
 ## [0.1.79](https://github.com/mctlhq/mctl-docs/compare/0.1.78...0.1.79) (2026-12-18)
 
 
