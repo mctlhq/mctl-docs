@@ -228,6 +228,10 @@ export function checkSupported(root: El): string[] {
     if (t === 'button' && 'title' in a && !(a.title === 'Copy Code' && classes(n).includes('copy'))) {
       add(`unsupported attributes: <button title="${a.title}">`)
     }
+    // Inline code is written, and read back by the round trip, as plain
+    // text: a link or mark inside it would be lost unseen. (Highlighted
+    // code in a <pre> holds only Shiki spans, checked above.)
+    if (t === 'code' && n.parentNode?.tagName !== 'pre' && elements(n).length) add('unsupported markup inside inline code')
     if (t === 'br') {
       if (inside(n, (m) => /^h[1-6]$/.test(m.tagName!))) add('line break inside a heading')
       else if (n.parentNode?.tagName !== 'p') add(`unsupported <br> inside <${n.parentNode?.tagName}>`)

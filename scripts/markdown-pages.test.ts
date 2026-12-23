@@ -138,8 +138,13 @@ describe('htmlToMarkdown', () => {
     expect(out).toBe('# T\n\n````yaml\na: ${{ x }}\n```\n````\n\n```\nplain\n```\n')
   })
 
-  test('markup inside inline code is copied as is, no spaces added', () => {
-    expect(md('<h1>T</h1><p><code><span>mctl</span><span>-api</span></code></p>')).toBe('# T\n\n`mctl-api`\n')
+  test('inline code is plain text; markup inside it fails', () => {
+    expect(md('<h1>T</h1><p><code>mctl-api</code></p>')).toBe('# T\n\n`mctl-api`\n')
+    const problems = (content: string) => htmlToMarkdown(doc(content), PAGE).problems
+    expect(problems('<p><code><a href="/security/authorization">admin</a></code></p>')).toEqual(['unsupported markup inside inline code'])
+    expect(problems('<p><code><span>mctl</span><strong>-api</strong></code></p>')).toEqual(['unsupported markup inside inline code'])
+    expect(problems('<table><thead><tr><th><code>a<br>b</code></th></tr></thead><tbody><tr><td>x</td></tr></tbody></table>'))
+      .toContain('unsupported markup inside inline code')
   })
 
   test('code groups label each block with its tab', () => {
