@@ -809,7 +809,7 @@ export function checkCopy(copy: string): string[] {
 
 /**
  * The page of every docs source must be built and have a valid copy, and
- * dist must hold no other copy.
+ * dist must hold no other copy and no other page.
  */
 export function verifyDist(distDir: string, sources: string[]): string[] {
   const problems: string[] = []
@@ -848,6 +848,12 @@ export function verifyDist(distDir: string, sources: string[]): string[] {
   const files = (readdirSync(distDir, { recursive: true }) as string[]).map((f) => f.split(sep).join('/'))
   for (const md of files.filter((f) => f.endsWith('.md')).sort()) {
     if (!copies.has(md)) problems.push(`/${md}: no page for this copy`)
+  }
+  // Any other HTML page (404 aside) has no source: nginx would advertise a
+  // copy for it that does not exist.
+  const htmls = new Set(pages.map((p) => p.html))
+  for (const html of files.filter((f) => f.endsWith('.html') && f !== '404.html').sort()) {
+    if (!htmls.has(html)) problems.push(`${html}: no docs source for this page`)
   }
   return problems
 }

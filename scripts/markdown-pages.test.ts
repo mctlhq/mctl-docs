@@ -619,6 +619,11 @@ test('generate writes a copy for every built page and verifyDist checks them', (
 
   expect(verifyDist(dist, ['index.md', 'mcp/connecting.md', 'api/index.md', 'guides/missing.md']))
     .toEqual(['guides/missing.md: not built (no guides/missing.html)'])
+  // A page with no source (a stale page, say) fails: nginx would link a copy that does not exist.
+  expect(verifyDist(dist, ['index.md', 'api/index.md'])).toEqual([
+    '/mcp/connecting.md: no page for this copy',
+    'mcp/connecting.html: no docs source for this page',
+  ])
 
   // A page cut before </html> fails even when its copy still matches.
   const page = readFileSync(join(dist, 'mcp/connecting.html'), 'utf8')
