@@ -740,19 +740,20 @@ export function generate(distDir: string): string[] {
     for (const p of converted.problems) problems.push(`${page}: ${p}`)
     copies.push([copy, AGENT_BLOCK + '\n' + converted.markdown])
   }
-  // A copy's path must be free or a file, or writing would fail halfway.
+  // generate() writes into a fresh build only: an existing copy is never
+  // overwritten, so a failed write cannot leave old and new copies mixed.
   for (const [copy] of copies) {
     try {
-      if (!lstatSync(join(distDir, copy)).isFile()) problems.push(`/${copy}: exists and is not a file`)
+      lstatSync(join(distDir, copy))
+      problems.push(`/${copy}: already exists; generate expects a fresh build`)
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
     }
   }
   // Nothing is written unless every page converts.
   if (problems.length) throw new Error(problems.join('\n'))
-  // generate() expects a fresh dist (CI and the Dockerfile build from
-  // scratch): copies are written in place, and any error fails the build.
-  for (const [copy, text] of copies) writeFileSync(join(distDir, copy), text)
+  // Any error while writing fails the build, which is then rebuilt from scratch.
+  for (const [copy, text] of copies) writeFileSync(join(distDir, copy), text, { flag: 'wx' })
   return pages
 }
 

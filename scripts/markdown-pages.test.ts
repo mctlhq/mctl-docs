@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, statSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { getMarkdownFiles } from './generate-llms-full'
@@ -540,6 +540,22 @@ test('checkCopy wants the block, a blank line and some content', () => {
   expect(checkCopy(AGENT_BLOCK + '\n\n')).toContain('has no content')
 })
 
+// generate() refuses existing copies, so a test that builds again clears them first.
+function regenerate(dist: string) {
+  for (const f of readdirSync(dist, { recursive: true }) as string[]) if (f.endsWith('.md')) rmSync(join(dist, f))
+  return generate(dist)
+}
+
+test('generate never overwrites an existing copy', () => {
+  const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
+  write(dist, 'index.html', doc('<h1>Home</h1>'))
+  write(dist, 'a.html', doc('<h1>A</h1>'))
+  writeFileSync(join(dist, 'a.md'), 'old')
+  expect(() => generate(dist)).toThrow('/a.md: already exists; generate expects a fresh build')
+  expect(readFileSync(join(dist, 'a.md'), 'utf8')).toBe('old')
+  expect(existsSync(join(dist, 'index.md'))).toBe(false)
+})
+
 test('generate writes a copy for every built page and verifyDist checks them', () => {
   const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
   write(dist, 'index.html', '<html><body><div class="VPPage"><h1>Home</h1></div></body></html>')
@@ -567,7 +583,7 @@ test('generate writes a copy for every built page and verifyDist checks them', (
   write(dist, 'mcp/connecting.md', AGENT_BLOCK + '\n# Connect\n\n::: tipp\n')
   expect(verifyDist(dist)).toEqual(['mcp/connecting.html: unrendered ::: container: ::: tipp'])
   write(dist, 'mcp/connecting.html', page)
-  generate(dist)
+  regenerate(dist)
 
   // A copy cut after its heading, or edited, no longer matches its page.
   write(dist, 'mcp/connecting.md', AGENT_BLOCK + '\n# Connect\n')
@@ -575,7 +591,7 @@ test('generate writes a copy for every built page and verifyDist checks them', (
     '/mcp/connecting.md: Markdown reads differently from the page at block 2: page "p: Widget text", copy (none)',
     '/mcp/connecting.md: differs from its page mcp/connecting.html (stale or truncated)',
   ])
-  generate(dist)
+  regenerate(dist)
 
   rmSync(join(dist, 'api/index.md'))
   write(dist, 'stray.md', AGENT_BLOCK + '\n# Stray\n')
@@ -596,7 +612,7 @@ test('generate writes nothing when a page fails, and fails on invalid UTF-8', ()
   write(dist, 'index.html', doc('<h1>Home again</h1>'))
   write(dist, 'z.html', doc('<h1>Z</h1>'))
   mkdirSync(join(dist, 'z.md'))
-  expect(() => generate(dist)).toThrow('/z.md: exists and is not a file')
+  expect(() => generate(dist)).toThrow('/z.md: already exists; generate expects a fresh build')
   expect(readFileSync(join(dist, 'index.md'), 'utf8')).toBe(AGENT_BLOCK + '\n# Home\n')
   rmSync(join(dist, 'z.md'), { recursive: true })
   rmSync(join(dist, 'z.html'))
@@ -609,7 +625,7 @@ test('generate writes nothing when a page fails, and fails on invalid UTF-8', ()
   expect(() => verifyDist(dist)).toThrow('a.html: not valid UTF-8')
   // A copy that starts with a byte order mark fails: readers see the bytes.
   write(dist, 'a.html', doc('<h1>A</h1>'))
-  generate(dist)
+  regenerate(dist)
   writeFileSync(join(dist, 'a.md'), '\uFEFF' + readFileSync(join(dist, 'a.md'), 'utf8'))
   expect(verifyDist(dist)).toContain('/a.md: does not start with the agent block and a blank line')
 })
