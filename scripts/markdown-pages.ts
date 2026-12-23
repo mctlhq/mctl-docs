@@ -21,7 +21,7 @@
 // It holds only fixed URLs, is byte-identical on every page, changes only when
 // an endpoint changes, and its only top-level key is `agent`: readers strip
 // front matter of exactly that shape (AGENT_BLOCK_RE) before hashing.
-import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { lstatSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import MarkdownIt from 'markdown-it'
 import { parse, parseFragment, serialize } from 'parse5'
@@ -346,7 +346,9 @@ export function checkSupported(root: El): string[] {
         if ([...c].some((k) => o.has(k))) add(`adjacent inline elements with nothing between them: ${at}`)
         // Only when nothing closes between them: a closing delimiter (code,
         // bold...) already separates the ! from the [.
-        if (!closed.length && opened.some((m) => m.tagName === 'a') && (line[i - 1].value ?? '').endsWith('!')) {
+        // An in-page # link is reduced to its text, so it cannot become an image.
+        const link = opened.find((m) => m.tagName === 'a' && !(attrs(m).href ?? '').trim().startsWith('#'))
+        if (!closed.length && link && (line[i - 1].value ?? '').endsWith('!')) {
           add(`"!" right before a link: ${at}`)
         }
       }
@@ -742,7 +744,20 @@ export function generate(distDir: string): string[] {
   // Nothing is written unless every page converts: a failed run leaves the
   // copies as they were.
   if (problems.length) throw new Error(problems.join('\n'))
-  for (const [copy, text] of copies) writeFileSync(join(distDir, copy), text)
+  // Write every copy to a temporary file first, then rename them all into
+  // place: a write that fails leaves every copy as it was.
+  const temp = (copy: string) => join(distDir, `${copy}.${process.pid}.tmp`)
+  const written: string[] = []
+  try {
+    for (const [copy, text] of copies) {
+      writeFileSync(temp(copy), text)
+      written.push(temp(copy))
+    }
+  } catch (e) {
+    for (const file of written) rmSync(file, { force: true })
+    throw e
+  }
+  for (const [copy] of copies) renameSync(temp(copy), join(distDir, copy))
   return pages
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { cpSync, existsSync, mkdirSync, statSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, statSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { getMarkdownFiles } from './generate-llms-full'
@@ -324,6 +324,8 @@ describe('unsupported markup fails', () => {
     expect(problems('<p>Go!<a href="/guides/services">Services</a></p>')).toEqual(['"!" right before a link: Go!Services'])
     // A closing delimiter already separates them: `!`[Services](...).
     expect(problems('<p><code>!</code><a href="/guides/services">Services</a></p>')).toEqual([])
+    // An in-page link is reduced to its text.
+    expect(problems('<p>Important!<a href="#details">Details</a></p>')).toEqual([])
     // Different delimiters may touch: `a`**b**, [a](x)[b](y).
     expect(problems('<p><code>a</code><strong>b</strong><a href="/a">c</a><a href="/b">d</a></p>')).toEqual([])
     // Separated by text, or nested, they are fine.
@@ -582,6 +584,17 @@ test('generate writes nothing when a page fails, and fails on invalid UTF-8', ()
   write(dist, 'a.html', doc('<h1>A</h1><p><img src="/x.png"></p>'))
   expect(() => generate(dist)).toThrow('a.html: unsupported element: <img>')
   expect(readFileSync(join(dist, 'a.md'), 'utf8')).toBe(good)
+  // A copy that cannot be written leaves every copy as it was.
+  write(dist, 'a.html', doc('<h1>A</h1>'))
+  write(dist, 'index.html', doc('<h1>Home again</h1>'))
+  const before = readdirSync(dist).sort()
+  write(dist, 'b.html', doc('<h1>B</h1>'))
+  mkdirSync(join(dist, `b.md.${process.pid}.tmp`))
+  expect(() => generate(dist)).toThrow()
+  expect(readFileSync(join(dist, 'index.md'), 'utf8')).toBe(AGENT_BLOCK + '\n# Home\n')
+  rmSync(join(dist, `b.md.${process.pid}.tmp`), { recursive: true })
+  rmSync(join(dist, 'b.html'))
+  expect(readdirSync(dist).sort()).toEqual(before)
   // A copy path that is a directory fails before anything is written.
   write(dist, 'z.html', doc('<h1>Z</h1>'))
   mkdirSync(join(dist, 'z.md'))
@@ -644,10 +657,11 @@ test('generate fails on VitePress syntax left in a page', () => {
 // converts a copy of the built pages, so
 // stale or broken copies in dist (which the build regenerates) do not fail
 // it; the Docker build runs the same checks in scripts/markdown-pages.ts.
-// Skipped only when there is no build; a dist that cannot be read throws.
+// Skipped only when there is no dist at all: a dist without index.html is
+// an incomplete build and fails, and one that cannot be read throws.
 const built = (() => {
   try {
-    return statSync(join(DIST, 'index.html')).isFile()
+    return statSync(DIST).isDirectory()
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return false
     throw e
