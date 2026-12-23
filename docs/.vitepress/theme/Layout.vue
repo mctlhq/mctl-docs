@@ -68,11 +68,6 @@ function closeApps() {
   return true
 }
 
-// Following a link with the keyboard is not an outside click for the popover.
-function closeAppsOnLink(event: Event) {
-  if (event.target instanceof Element && event.target.closest('a')) closeApps()
-}
-
 // Each side of this width has its own Apps button (same query as ecosystem.css).
 // Crossing it hides the one in use, open menu or not, so focus moves to the other.
 // The browser may drop focus from a hidden button before the query reports the
@@ -80,12 +75,18 @@ function closeAppsOnLink(event: Event) {
 const NARROW = '(max-width: 960px)'
 const APPS_BUTTON = '.mx-head [popovertarget="mx-apps"]'
 let appsFocused = false
+function isInApps(el: Element | null) {
+  return !!el?.matches(`${APPS_BUTTON}, #mx-apps *`)
+}
 function trackAppsFocus(event: FocusEvent) {
   const el = event.target
   if (!(el instanceof Element)) return
-  const inApps = el.matches(`${APPS_BUTTON}, #mx-apps *`)
-  if (event.type === 'focusin') appsFocused = inApps
-  else if (inApps && el.getClientRects().length) appsFocused = false
+  const inApps = isInApps(el)
+  if (event.type === 'focusin') {
+    appsFocused = inApps
+    // Tabbing past the last link is not an outside click for the popover.
+    if (!inApps) closeApps()
+  } else if (inApps && el.getClientRects().length) appsFocused = false
 }
 function moveAppsFocus() {
   const hadFocus = appsFocused
@@ -140,7 +141,8 @@ onMounted(() => {
   window.addEventListener('scroll', schedulePlace, { passive: true })
   window.addEventListener('resize', schedulePlace)
   window.addEventListener('popstate', closeApps)
-  document.addEventListener('click', closeAppsOnLink, true)
+  // The prerendered button can take focus before this code is running.
+  appsFocused = isInApps(document.activeElement)
   document.addEventListener('focusin', trackAppsFocus)
   document.addEventListener('focusout', trackAppsFocus)
   narrow = window.matchMedia(NARROW)
@@ -153,7 +155,6 @@ onBeforeUnmount(() => {
   window.removeEventListener('scroll', schedulePlace)
   window.removeEventListener('resize', schedulePlace)
   window.removeEventListener('popstate', closeApps)
-  document.removeEventListener('click', closeAppsOnLink, true)
   document.removeEventListener('focusin', trackAppsFocus)
   document.removeEventListener('focusout', trackAppsFocus)
   narrow?.removeEventListener('change', moveAppsFocus)
