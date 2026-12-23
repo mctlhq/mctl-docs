@@ -59,10 +59,25 @@ function applySystemTheme(dark: boolean) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? INK_PAPER : PAPER)
 }
 
-// A page change inside the docs keeps the header, so an open menu would stay open.
+// Moving inside the docs (another page, or Back to another heading) keeps the
+// header, so an open menu would stay open.
 function closeApps() {
   const menu = document.getElementById('mx-apps')
-  if (menu?.hidePopover && menu.matches(':popover-open')) menu.hidePopover()
+  if (!menu?.hidePopover || !menu.matches(':popover-open')) return false
+  menu.hidePopover()
+  return true
+}
+
+// Each side of this width has its own menu button (same query as ecosystem.css).
+// The browser returns focus to the button that opened the menu, which is hidden
+// after crossing it, so hand focus to the one on screen.
+const NARROW = '(max-width: 960px)'
+function closeAppsOnLayoutChange() {
+  if (!closeApps()) return
+  const active = document.activeElement
+  if (active && active !== document.body && active.getClientRects().length) return
+  const buttons = document.querySelectorAll<HTMLElement>('.mx-head [popovertarget="mx-apps"]')
+  Array.from(buttons).find(button => button.getClientRects().length)?.focus()
 }
 
 let dockFrame = 0
@@ -93,6 +108,7 @@ function schedulePlace() {
 }
 
 let dockObserver: ResizeObserver | undefined
+let narrow: MediaQueryList | undefined
 
 if (typeof document !== 'undefined') {
   document.documentElement.classList.add('mx-site')
@@ -109,6 +125,9 @@ onMounted(() => {
   if (head) dockObserver.observe(head)
   window.addEventListener('scroll', schedulePlace, { passive: true })
   window.addEventListener('resize', schedulePlace)
+  window.addEventListener('popstate', closeApps)
+  narrow = window.matchMedia(NARROW)
+  narrow.addEventListener('change', closeAppsOnLayoutChange)
   schedulePlace()
 })
 
@@ -116,6 +135,8 @@ onBeforeUnmount(() => {
   dockObserver?.disconnect()
   window.removeEventListener('scroll', schedulePlace)
   window.removeEventListener('resize', schedulePlace)
+  window.removeEventListener('popstate', closeApps)
+  narrow?.removeEventListener('change', closeAppsOnLayoutChange)
   if (dockFrame) cancelAnimationFrame(dockFrame)
 })
 </script>
