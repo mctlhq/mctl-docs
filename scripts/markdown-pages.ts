@@ -22,7 +22,7 @@
 // an endpoint changes, and its only top-level key is `agent`: readers strip
 // front matter of exactly that shape (AGENT_BLOCK_RE) before hashing.
 import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import MarkdownIt from 'markdown-it'
 import { parse, parseFragment, serialize } from 'parse5'
 import TurndownService from 'turndown'
@@ -580,7 +580,10 @@ function inlineOf(nodes: El[]): string {
     else if (!n.tagName) return
     else if (n.tagName === 'br') s += '⟦br⟧'
     else if (n.tagName === 'img') s += `⟦img ${href(attrs(n).src ?? '')}⟧`
-    else if (n.tagName === 'code') s += `⟦code ${textOf(n).replace(/\s+/g, ' ').trim()}⟧`
+    // Inline code is compared exactly: a copy that changes a command fails.
+    // Its text is quoted, with spaces shown as ␣, so the whitespace
+    // normalization below cannot touch it.
+    else if (n.tagName === 'code') s += `⟦code ${JSON.stringify(textOf(n)).split(' ').join('␣')}⟧`
     else {
       const mark = n.tagName === 'strong' || n.tagName === 'b' ? 's' : n.tagName === 'em' || n.tagName === 'i' ? 'e'
         : n.tagName === 'a' ? `a ${href(attrs(n).href ?? '')}` : n.tagName === 's' || n.tagName === 'del' ? 'd' : ''
@@ -711,58 +714,72 @@ function readUtf8(path: string): string {
   }
 }
 
-function walk(dir: string, base = dir): string[] {
-  return readdirSync(dir, { withFileTypes: true })
-    .flatMap((e) => {
-      const full = join(dir, e.name)
-      // A build holds only directories and regular files: a link (to a
-      // directory of pages, say) would be listed as one file and skipped.
-      if (!e.isDirectory() && !e.isFile()) throw new Error(`${relative(base, full)}: not a regular file or directory`)
-      return e.isDirectory() ? walk(full, base) : [relative(base, full).split('\\').join('/')]
-    })
-    .sort()
-}
+/** A docs page: its source, the HTML VitePress builds from it, its copy and its URL. */
+export type Page = { src: string; html: string; copy: string; url: string }
 
 /**
- * The pages VitePress built: every HTML file but the 404 page. `x.html` and
- * `x/index.html` both answer `/x/` in nginx, so a build with both fails.
+ * The pages the docs sources build to, as VitePress (cleanUrls) maps them:
+ * `mcp/connecting.md` -> `mcp/connecting.html`, copy `mcp/connecting.md`,
+ * URL `/mcp/connecting`; `api/index.md` -> `api/index.html`, URL `/api/`.
+ * Source names are checked as written, since they become URLs unencoded.
  */
-export function builtPages(distDir: string): string[] {
-  const pages = walk(distDir).filter((p) => p.endsWith('.html') && p !== '404.html')
-  if (!pages.includes('index.html')) throw new Error(`${distDir} has no index.html: not a complete build`)
-  // Page paths go into URLs unencoded: only characters that need no encoding.
-  const odd = pages.find((p) => !/^[A-Za-z0-9._\/-]+$/.test(p))
-  if (odd) throw new Error(`${odd}: page paths may use only letters, digits, ".", "_", "-" and "/"; rename it`)
-  // A page or directory named x.md would have its clean URL /x.md served
-  // as a Markdown copy.
-  const mdNamed = pages.find((p) => p.replace(/\.html$/, '').split('/').some((seg) => seg.endsWith('.md')))
-  if (mdNamed) throw new Error(`${mdNamed}: a page or directory name ending in .md clashes with the Markdown copy URLs; rename it`)
-  const set = new Set(pages)
-  for (const p of pages) {
-    const dirIndex = p.replace(/\.html$/, '/index.html')
-    if (!/(^|\/)index\.html$/.test(p) && set.has(dirIndex)) {
-      throw new Error(`${p} and ${dirIndex} would share the URL ${pageOf(dirIndex).url}; rename one`)
+export function sourcePages(sources: string[]): Page[] {
+  const problems: string[] = []
+  const pages = [...sources].sort().map((src) => {
+    if (!/^[A-Za-z0-9._/-]+\.md$/.test(src)) {
+      problems.push(`${src}: source paths may use only letters, digits, ".", "_", "-" and "/"`)
     }
+    // x.md.md would be served at /x.md, a copy URL; x.html.md at /x.html.
+    const stem = src.replace(/\.md$/, '')
+    if (stem.split('/').some((seg) => !seg || seg.endsWith('.md') || seg.endsWith('.html'))) {
+      problems.push(`${src}: a name ending in .md or .html clashes with page or copy URLs`)
+    }
+    const html = `${stem}.html`
+    return { src, html, copy: src, url: pageOf(html).url }
+  })
+  // x.md and x/index.md both answer /x/ in nginx.
+  const stems = new Set(pages.map((p) => p.src.replace(/\.md$/, '')))
+  for (const p of pages) {
+    const stem = p.src.replace(/\.md$/, '')
+    if (!/(^|\/)index$/.test(stem) && stems.has(`${stem}/index`)) problems.push(`${p.src} and ${stem}/index.md would share the URL /${stem}/`)
   }
+  if (problems.length) throw new Error(problems.join('\n'))
   return pages
 }
 
-/** Writes the copies; returns the pages written. Fails on unsupported markup or leftover VitePress syntax. */
-export function generate(distDir: string): string[] {
-  const pages = builtPages(distDir)
+/** A built page's HTML, or null when it was not built. */
+function builtHtml(distDir: string, page: Page): string | null {
+  try {
+    return readUtf8(join(distDir, page.html))
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw e
+  }
+}
+
+/**
+ * Writes a copy for the page of every docs source (`sources`, paths such as
+ * `mcp/connecting.md`); returns the pages written. Fails, writing nothing,
+ * on a page that was not built, unsupported markup or leftover syntax.
+ */
+export function generate(distDir: string, sources: string[]): string[] {
+  const pages = sourcePages(sources)
   const problems: string[] = []
   const copies: [string, string][] = []
   for (const page of pages) {
-    const { url, copy } = pageOf(page)
-    const html = readUtf8(join(distDir, page))
-    // parse5 repairs a cut-off file silently, so check the end first.
-    if (!complete(html)) {
-      problems.push(`${page}: truncated, no closing </html>`)
+    const html = builtHtml(distDir, page)
+    if (html === null) {
+      problems.push(`${page.src}: not built (no ${page.html})`)
       continue
     }
-    const converted = htmlToMarkdown(html, url)
-    for (const p of converted.problems) problems.push(`${page}: ${p}`)
-    copies.push([copy, AGENT_BLOCK + '\n' + converted.markdown])
+    // parse5 repairs a cut-off file silently, so check the end first.
+    if (!complete(html)) {
+      problems.push(`${page.html}: truncated, no closing </html>`)
+      continue
+    }
+    const converted = htmlToMarkdown(html, page.url)
+    for (const p of converted.problems) problems.push(`${page.html}: ${p}`)
+    copies.push([page.copy, AGENT_BLOCK + '\n' + converted.markdown])
   }
   // generate() writes into a fresh build only: an existing copy is never
   // overwritten, so a failed write cannot leave old and new copies mixed.
@@ -778,7 +795,7 @@ export function generate(distDir: string): string[] {
   if (problems.length) throw new Error(problems.join('\n'))
   // Any error while writing fails the build, which is then rebuilt from scratch.
   for (const [copy, text] of copies) writeFileSync(join(distDir, copy), text, { flag: 'wx' })
-  return pages
+  return pages.map((p) => p.html)
 }
 
 /** Problems with one copy's agent block and body. */
@@ -790,47 +807,46 @@ export function checkCopy(copy: string): string[] {
   return problems
 }
 
-/** Docs source pages (such as `mcp/connecting.md`) with no built page. */
-export function missingSources(pages: string[], sources: string[]): string[] {
-  return sources.map((src) => [src, src.replace(/\.md$/, '.html')]).filter(([, html]) => !pages.includes(html))
-    .map(([src, html]) => `${src}: not built (no ${html})`)
-}
-
 /**
- * Every built page must have a valid copy, and every copy a page. With
- * `sources` (docs page paths such as `mcp/connecting.md`), every source page
- * must also have been built, so a partial build fails.
+ * The page of every docs source must be built and have a valid copy, and
+ * dist must hold no other copy.
  */
-export function verifyDist(distDir: string, sources?: string[]): string[] {
+export function verifyDist(distDir: string, sources: string[]): string[] {
   const problems: string[] = []
-  const pages = builtPages(distDir)
-  problems.push(...missingSources(pages, sources ?? []))
-  const copies = new Set(pages.map((p) => pageOf(p).copy))
-  // The files are listed once; a directory that cannot be read throws.
-  const files = new Set(walk(distDir))
+  const pages = sourcePages(sources)
   for (const page of pages) {
-    const { copy } = pageOf(page)
-    if (!files.has(copy)) {
-      problems.push(`${page}: no Markdown copy at /${copy}`)
+    const html = builtHtml(distDir, page)
+    if (html === null) {
+      problems.push(`${page.src}: not built (no ${page.html})`)
       continue
     }
-    const text = readUtf8(join(distDir, copy))
-    for (const p of checkCopy(text)) problems.push(`/${copy}: ${p}`)
+    let text: string
+    try {
+      text = readUtf8(join(distDir, page.copy))
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+      problems.push(`${page.html}: no Markdown copy at /${page.copy}`)
+      continue
+    }
+    for (const p of checkCopy(text)) problems.push(`/${page.copy}: ${p}`)
     // The copy must be exactly what its page converts to now: a stale,
     // edited or truncated copy fails.
-    const html = readUtf8(join(distDir, page))
-    if (!complete(html)) problems.push(`${page}: truncated, no closing </html>`)
-    const converted = htmlToMarkdown(html, pageOf(page).url)
-    for (const p of converted.problems) problems.push(`${page}: ${p}`)
-    const expected = AGENT_BLOCK + '\n' + converted.markdown
+    if (!complete(html)) problems.push(`${page.html}: truncated, no closing </html>`)
+    const converted = htmlToMarkdown(html, page.url)
+    for (const p of converted.problems) problems.push(`${page.html}: ${p}`)
     // The copy on disk, parsed back, must read like its page.
     if (!converted.problems.length) {
       const mismatch = converted.check(text.replace(AGENT_BLOCK_RE, ''))
-      if (mismatch) problems.push(`/${copy}: ${mismatch}`)
+      if (mismatch) problems.push(`/${page.copy}: ${mismatch}`)
+      if (text !== AGENT_BLOCK + '\n' + converted.markdown) {
+        problems.push(`/${page.copy}: differs from its page ${page.html} (stale or truncated)`)
+      }
     }
-    if (!converted.problems.length && text !== expected) problems.push(`/${copy}: differs from its page ${page} (stale or truncated)`)
   }
-  for (const md of [...files].filter((p) => p.endsWith('.md'))) {
+  // Any other .md file in dist is a copy of no docs page.
+  const copies = new Set(pages.map((p) => p.copy))
+  const files = (readdirSync(distDir, { recursive: true }) as string[]).map((f) => f.split(sep).join('/'))
+  for (const md of files.filter((f) => f.endsWith('.md')).sort()) {
     if (!copies.has(md)) problems.push(`/${md}: no page for this copy`)
   }
   return problems
@@ -840,14 +856,9 @@ if (import.meta.main) {
   const distDir = process.env.MD_DIST_DIR ?? join(import.meta.dir, '..', 'docs', '.vitepress', 'dist')
   // Always compare with the docs sources, also for an MD_DIST_DIR build.
   const docsDir = process.env.MD_DOCS_DIR ?? join(import.meta.dir, '..', 'docs')
-  const sources = (await getMarkdownFiles(docsDir)).map((f) => relative(docsDir, f).split('\\').join('/'))
-  // A partial build writes nothing: check the sources were all built first.
-  const unbuilt = missingSources(builtPages(distDir), sources)
-  if (unbuilt.length) {
-    console.error(`Markdown copies not written:\n- ${unbuilt.join('\n- ')}`)
-    process.exit(1)
-  }
-  const pages = generate(distDir)
+  // Paths as written; only the platform separator becomes "/".
+  const sources = (await getMarkdownFiles(docsDir)).map((f) => relative(docsDir, f).split(sep).join('/'))
+  const pages = generate(distDir, sources)
   const problems = verifyDist(distDir, sources)
   if (problems.length) {
     console.error(`Markdown copies failed verification:\n- ${problems.join('\n- ')}`)

@@ -1,12 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, statSync, symlinkSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, relative } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { getMarkdownFiles } from './generate-llms-full'
 import {
   AGENT_BLOCK,
   AGENT_BLOCK_RE,
-  builtPages,
   checkCopy,
   complete,
   generate,
@@ -14,6 +13,7 @@ import {
   markdownPath,
   pageOf,
   roundTripHtml,
+  sourcePages,
   verifyDist,
 } from './markdown-pages'
 
@@ -80,12 +80,24 @@ describe('URL scheme', () => {
     expect(pageOf('index.html')).toEqual({ url: 'https://docs.mctl.ai/', copy: 'index.md' })
   })
 
-  test('a build with both x.html and x/index.html fails', () => {
-    const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
-    write(dist, 'index.html', doc('<h1>Home</h1>'))
-    write(dist, 'guide.html', doc('<h1>A</h1>'))
-    write(dist, 'guide/index.html', doc('<h1>B</h1>'))
-    expect(() => builtPages(dist)).toThrow(/share the URL https:\/\/docs\.mctl\.ai\/guide\//)
+  test('pages come from the docs sources, mapped as VitePress builds them', () => {
+    expect(sourcePages(['mcp/connecting.md', 'index.md', 'api/index.md'])).toEqual([
+      { src: 'api/index.md', html: 'api/index.html', copy: 'api/index.md', url: 'https://docs.mctl.ai/api/' },
+      { src: 'index.md', html: 'index.html', copy: 'index.md', url: 'https://docs.mctl.ai/' },
+      { src: 'mcp/connecting.md', html: 'mcp/connecting.html', copy: 'mcp/connecting.md', url: 'https://docs.mctl.ai/mcp/connecting' },
+    ])
+  })
+
+  test('source names whose URLs would clash or need encoding fail, checked as written', () => {
+    expect(() => sourcePages(['guide.md', 'guide/index.md'])).toThrow('guide.md and guide/index.md would share the URL /guide/')
+    // x.md.md would be served at /x.md, a copy URL; index.html.md at /index.html, the home page.
+    for (const src of ['guides/client.md.md', 'guides/client.md/index.md', 'index.html.md', 'a.html/b.md']) {
+      expect(() => sourcePages(['index.md', src])).toThrow(`${src}: a name ending in .md or .html clashes with page or copy URLs`)
+    }
+    // A literal backslash is not a separator: it is rejected, not turned into "/".
+    for (const src of ['guides\\a.md', 'guides/client#setup.md', 'guides/a b.md', 'guides/q?.md']) {
+      expect(() => sourcePages(['guides/a.md', src])).toThrow(`${src}: source paths may use only letters, digits, ".", "_", "-" and "/"`)
+    }
   })
 })
 
@@ -136,6 +148,15 @@ describe('htmlToMarkdown', () => {
       '<pre class="shiki"><code><span class="line"><span>a: ${{ x }}</span></span>\n<span class="line"><span>```</span></span></code></pre></div>' +
       '<div class="language- vp-adaptive-theme"><pre><code><span>plain</span></code></pre></div>')
     expect(out).toBe('# T\n\n````yaml\na: ${{ x }}\n```\n````\n\n```\nplain\n```\n')
+  })
+
+  test('inline code is compared exactly: whitespace turndown would collapse fails', () => {
+    const problems = (content: string) => htmlToMarkdown(doc(content), PAGE).problems
+    expect(problems("<p><code>printf 'a  b'</code></p>")).toEqual([
+      'Markdown reads differently from the page at block 1: page "p: ⟦code \\"printf␣\'a␣␣b\'\\"⟧", copy "p: ⟦code \\"printf␣\'a␣b\'\\"⟧"',
+    ])
+    for (const code of [' a ', 'a\nb', 'a\tb']) expect(problems(`<p><code>${code}</code></p>`)[0]).toContain('Markdown reads differently')
+    expect(problems("<p><code>printf 'a b'</code> and <code>`a`</code></p>")).toEqual([])
   })
 
   test('inline code is plain text; markup inside it fails', () => {
@@ -497,7 +518,7 @@ describe('unsupported markup fails', () => {
     const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
     write(dist, 'index.html', doc('<h1>Home</h1>'))
     write(dist, 'a.html', doc('<h1>A<br>B</h1><table><thead><tr><th rowspan="2">x</th></tr></thead><tbody></tbody></table>'))
-    expect(() => generate(dist)).toThrow('a.html: line break inside a heading\na.html: unsupported table: merged cells')
+    expect(() => generate(dist, sourcesIn(dist))).toThrow('a.html: line break inside a heading\na.html: unsupported table: merged cells')
   })
 })
 
@@ -524,7 +545,7 @@ describe('round trip: the copy, parsed back, reads like the page', () => {
       .toBe('Markdown reads differently from the page at block 1: page "p: &lt;team&gt;", copy "p: <team>"')
     // Adjacent inline code.
     expect(roundTripHtml('<p><code>foo</code><code>bar</code></p>', '`foo``bar`\n'))
-      .toBe('Markdown reads differently from the page at block 1: page "p: ⟦code foo⟧⟦code bar⟧", copy "p: ⟦code foo``bar⟧"')
+      .toBe('Markdown reads differently from the page at block 1: page "p: ⟦code \\"foo\\"⟧⟦code \\"bar\\"⟧", copy "p: ⟦code \\"foo``bar\\"⟧"')
     // "!" right before a link.
     expect(roundTripHtml('<p>Go!<a href="https://docs.mctl.ai/x">x</a></p>', 'Go![x](https://docs.mctl.ai/x)\n'))
       .toBe('Markdown reads differently from the page at block 1: page "p: Go!⟦a https://docs.mctl.ai/x⟧x⟦/a⟧", copy "p: Go⟦img https://docs.mctl.ai/x⟧"')
@@ -562,10 +583,15 @@ test('checkCopy wants the block, a blank line and some content', () => {
   expect(checkCopy(AGENT_BLOCK + '\n\n')).toContain('has no content')
 })
 
+// The docs sources a fixture dist was built from: its pages, 404 excepted.
+const sourcesIn = (dist: string) => (readdirSync(dist, { recursive: true }) as string[])
+  .filter((f) => f.endsWith('.html') && f !== '404.html').map((f) => f.replace(/\.html$/, '.md'))
+
 // generate() refuses existing copies, so a test that builds again clears them first.
 function regenerate(dist: string) {
+  const sources = sourcesIn(dist)
   for (const f of readdirSync(dist, { recursive: true }) as string[]) if (f.endsWith('.md')) rmSync(join(dist, f))
-  return generate(dist)
+  return generate(dist, sources)
 }
 
 test('generate never overwrites an existing copy', () => {
@@ -573,7 +599,7 @@ test('generate never overwrites an existing copy', () => {
   write(dist, 'index.html', doc('<h1>Home</h1>'))
   write(dist, 'a.html', doc('<h1>A</h1>'))
   writeFileSync(join(dist, 'a.md'), 'old')
-  expect(() => generate(dist)).toThrow('/a.md: already exists; generate expects a fresh build')
+  expect(() => generate(dist, sourcesIn(dist))).toThrow('/a.md: already exists; generate expects a fresh build')
   expect(readFileSync(join(dist, 'a.md'), 'utf8')).toBe('old')
   expect(existsSync(join(dist, 'index.md'))).toBe(false)
 })
@@ -585,11 +611,11 @@ test('generate writes a copy for every built page and verifyDist checks them', (
   write(dist, 'api/index.html', doc('<h1>API</h1>'))
   write(dist, '404.html', '<p>404</p>')
 
-  expect(generate(dist)).toEqual(['api/index.html', 'index.html', 'mcp/connecting.html'])
+  expect(generate(dist, sourcesIn(dist))).toEqual(['api/index.html', 'index.html', 'mcp/connecting.html'])
   expect(readFileSync(join(dist, 'index.md'), 'utf8')).toBe(AGENT_BLOCK + '\n# Home\n')
   expect(readFileSync(join(dist, 'mcp/connecting.md'), 'utf8')).toBe(AGENT_BLOCK + '\n# Connect\n\nWidget text\n')
   expect(existsSync(join(dist, '404.md'))).toBe(false)
-  expect(verifyDist(dist)).toEqual([])
+  expect(verifyDist(dist, sourcesIn(dist))).toEqual([])
 
   expect(verifyDist(dist, ['index.md', 'mcp/connecting.md', 'api/index.md', 'guides/missing.md']))
     .toEqual(['guides/missing.md: not built (no guides/missing.html)'])
@@ -597,90 +623,59 @@ test('generate writes a copy for every built page and verifyDist checks them', (
   // A page cut before </html> fails even when its copy still matches.
   const page = readFileSync(join(dist, 'mcp/connecting.html'), 'utf8')
   write(dist, 'mcp/connecting.html', page.replace('</body></html>', ''))
-  expect(verifyDist(dist)).toEqual(['mcp/connecting.html: truncated, no closing </html>'])
+  expect(verifyDist(dist, sourcesIn(dist))).toEqual(['mcp/connecting.html: truncated, no closing </html>'])
   write(dist, 'mcp/connecting.html', page)
 
   // verifyDist runs the markup checks on what it converts, too.
   write(dist, 'mcp/connecting.html', page.replace('<p>Widget text</p>', '<p>::: tipp</p>'))
   write(dist, 'mcp/connecting.md', AGENT_BLOCK + '\n# Connect\n\n::: tipp\n')
-  expect(verifyDist(dist)).toEqual(['mcp/connecting.html: unrendered ::: container: ::: tipp'])
+  expect(verifyDist(dist, sourcesIn(dist))).toEqual(['mcp/connecting.html: unrendered ::: container: ::: tipp'])
   write(dist, 'mcp/connecting.html', page)
-  regenerate(dist)
+  regenerate(dist, sourcesIn(dist))
 
   // A copy cut after its heading, or edited, no longer matches its page.
   write(dist, 'mcp/connecting.md', AGENT_BLOCK + '\n# Connect\n')
-  expect(verifyDist(dist)).toEqual([
+  expect(verifyDist(dist, sourcesIn(dist))).toEqual([
     '/mcp/connecting.md: Markdown reads differently from the page at block 2: page "p: Widget text", copy (none)',
     '/mcp/connecting.md: differs from its page mcp/connecting.html (stale or truncated)',
   ])
-  regenerate(dist)
+  regenerate(dist, sourcesIn(dist))
 
   rmSync(join(dist, 'api/index.md'))
   write(dist, 'stray.md', AGENT_BLOCK + '\n# Stray\n')
-  expect(verifyDist(dist)).toEqual(['api/index.html: no Markdown copy at /api/index.md', '/stray.md: no page for this copy'])
+  expect(verifyDist(dist, sourcesIn(dist))).toEqual(['api/index.html: no Markdown copy at /api/index.md', '/stray.md: no page for this copy'])
 })
 
 test('generate writes nothing when a page fails, and fails on invalid UTF-8', () => {
   const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
   write(dist, 'index.html', doc('<h1>Home</h1>'))
   write(dist, 'a.html', doc('<h1>A</h1>'))
-  generate(dist)
+  generate(dist, sourcesIn(dist))
   const good = readFileSync(join(dist, 'a.md'), 'utf8')
   write(dist, 'a.html', doc('<h1>A</h1><p><img src="/x.png"></p>'))
-  expect(() => generate(dist)).toThrow('a.html: unsupported element: <img>')
+  expect(() => generate(dist, sourcesIn(dist))).toThrow('a.html: unsupported element: <img>')
   expect(readFileSync(join(dist, 'a.md'), 'utf8')).toBe(good)
   // A copy path that is a directory fails before anything is written.
   write(dist, 'a.html', doc('<h1>A</h1>'))
   write(dist, 'index.html', doc('<h1>Home again</h1>'))
   write(dist, 'z.html', doc('<h1>Z</h1>'))
   mkdirSync(join(dist, 'z.md'))
-  expect(() => generate(dist)).toThrow('/z.md: already exists; generate expects a fresh build')
+  expect(() => generate(dist, sourcesIn(dist))).toThrow('/z.md: already exists; generate expects a fresh build')
   expect(readFileSync(join(dist, 'index.md'), 'utf8')).toBe(AGENT_BLOCK + '\n# Home\n')
   rmSync(join(dist, 'z.md'), { recursive: true })
   rmSync(join(dist, 'z.html'))
   write(dist, 'a.html', doc(''))
-  expect(() => generate(dist)).toThrow('a.html: page converts to no content')
+  expect(() => generate(dist, sourcesIn(dist))).toThrow('a.html: page converts to no content')
   expect(readFileSync(join(dist, 'a.md'), 'utf8')).toBe(good)
   writeFileSync(join(dist, 'a.html'), Buffer.concat([Buffer.from(doc('<h1>A</h1><p>x').split('</p>')[0]),
     Buffer.from([0xff]), Buffer.from('</p></div></main></body></html>')]))
-  expect(() => generate(dist)).toThrow('a.html: not valid UTF-8')
-  expect(() => verifyDist(dist)).toThrow('a.html: not valid UTF-8')
+  expect(() => generate(dist, sourcesIn(dist))).toThrow('a.html: not valid UTF-8')
+  expect(() => verifyDist(dist, sourcesIn(dist))).toThrow('a.html: not valid UTF-8')
   // A copy that starts with a byte order mark fails: readers see the bytes.
   write(dist, 'a.html', doc('<h1>A</h1>'))
-  regenerate(dist)
+  regenerate(dist, sourcesIn(dist))
   writeFileSync(join(dist, 'a.md'), '\uFEFF' + readFileSync(join(dist, 'a.md'), 'utf8'))
-  expect(verifyDist(dist)).toContain('/a.md: does not start with the agent block and a blank line')
-})
-
-test('a page or directory whose name ends in .md fails: its clean URL would be a copy URL', () => {
-  for (const page of ['guides/client.md.html', 'guides/client.md/index.html', 'client.md/setup.html']) {
-    const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
-    write(dist, 'index.html', doc('<h1>Home</h1>'))
-    write(dist, page, doc('<h1>Client</h1>'))
-    expect(() => generate(dist)).toThrow(`${page}: a page or directory name ending in .md clashes with the Markdown copy URLs; rename it`)
-  }
-})
-
-test('page paths with URL-reserved characters, and links in the build, fail', () => {
-  for (const page of ['guides/client#setup.html', 'guides/a b.html', 'guides/q?.html']) {
-    const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
-    write(dist, 'index.html', doc('<h1>Home</h1>'))
-    write(dist, page, doc('<h1>P</h1>'))
-    expect(() => generate(dist)).toThrow(`${page}: page paths may use only letters, digits, ".", "_", "-" and "/"; rename it`)
-  }
-  const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
-  const pages = mkdtempSync(join(tmpdir(), 'mdpages-'))
-  write(dist, 'index.html', doc('<h1>Home</h1>'))
-  write(pages, 'a.html', doc('<h1>A</h1>'))
-  symlinkSync(pages, join(dist, 'guides'))
-  expect(() => generate(dist)).toThrow('guides: not a regular file or directory')
-  expect(() => verifyDist(dist)).toThrow('guides: not a regular file or directory')
-})
-
-test('a build without the home page fails instead of writing nothing', () => {
-  const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
-  write(dist, '404.html', '<p>404</p>')
-  expect(() => generate(dist)).toThrow('no index.html')
+  expect(verifyDist(dist, sourcesIn(dist))).toContain('/a.md: does not start with the agent block and a blank line')
 })
 
 test('a page counts as complete only with real </body> and </html> end tags', () => {
@@ -693,7 +688,7 @@ test('a truncated page fails the build', () => {
   const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
   write(dist, 'index.html', doc('<h1>Home</h1>'))
   write(dist, 'a.html', '<html><body><div class="vp-doc"><h1>Connect</h1>')
-  expect(() => generate(dist)).toThrow('a.html: truncated, no closing </html>')
+  expect(() => generate(dist, sourcesIn(dist))).toThrow('a.html: truncated, no closing </html>')
 })
 
 test('the CLI checks the docs sources also when MD_DIST_DIR is set', () => {
@@ -715,7 +710,7 @@ test('generate fails on VitePress syntax left in a page', () => {
   const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
   write(dist, 'index.html', doc('<h1>Home</h1>'))
   write(dist, 'a.html', doc('<h1>A</h1><p>::: tipp</p>'))
-  expect(() => generate(dist)).toThrow('a.html: unrendered ::: container: ::: tipp')
+  expect(() => generate(dist, sourcesIn(dist))).toThrow('a.html: unrendered ::: container: ::: tipp')
 })
 
 // Runs when a build exists (`bun run build` runs the tests after building). It
@@ -740,9 +735,9 @@ test.skipIf(!built)(
   async () => {
     const dist = mkdtempSync(join(tmpdir(), 'mdpages-dist-'))
     cpSync(DIST, dist, { recursive: true, filter: (src) => !src.endsWith('.md') })
-    generate(dist)
-    // With the docs sources, so a partial build fails too.
-    const sources = (await getMarkdownFiles(DOCS)).map((f) => relative(DOCS, f).split('\\').join('/'))
+    // The pages come from the docs sources, so a partial build fails too.
+    const sources = (await getMarkdownFiles(DOCS)).map((f) => relative(DOCS, f).split(sep).join('/'))
+    generate(dist, sources)
     expect(verifyDist(dist, sources)).toEqual([])
     const found = Bun.spawnSync(['find', dist, '-name', '*.md'])
     expect(found.exitCode).toBe(0)
