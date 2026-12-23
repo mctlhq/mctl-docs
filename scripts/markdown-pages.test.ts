@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, statSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { getMarkdownFiles } from './generate-llms-full'
@@ -322,6 +322,8 @@ describe('unsupported markup fails', () => {
     expect(problems('<p><em>foo</em><strong>bar</strong></p>')).toEqual(adjacent('foobar'))
     expect(problems('<p><em>foo</em><em>bar</em></p>')).toEqual(adjacent('foobar'))
     expect(problems('<p>Go!<a href="/guides/services">Services</a></p>')).toEqual(['"!" right before a link: Go!Services'])
+    // A closing delimiter already separates them: `!`[Services](...).
+    expect(problems('<p><code>!</code><a href="/guides/services">Services</a></p>')).toEqual([])
     // Different delimiters may touch: `a`**b**, [a](x)[b](y).
     expect(problems('<p><code>a</code><strong>b</strong><a href="/a">c</a><a href="/b">d</a></p>')).toEqual([])
     // Separated by text, or nested, they are fine.
@@ -357,6 +359,8 @@ describe('unsupported markup fails', () => {
     expect(problems('<div class="language-sh"><button class="copy">Run it</button><pre><code>x</code></pre></div>')).toEqual([button])
     expect(problems('<div class="language-sh"><span class="lang">bash</span><pre><code>x</code></pre></div>'))
       .toEqual(['language badge "bash" differs from the block\'s language'])
+    expect(problems('<div class="language-sh"><span class="lang"><a href="/guides/services">sh</a></span><pre><code>x</code></pre></div>'))
+      .toEqual(['language badge "sh" differs from the block\'s language'])
     expect(problems('<div class="language-sh"><button class="copy"></button><span class="lang">sh</span><pre><code>x</code></pre></div>'))
       .toEqual([])
     const group = (label: string) => '<div class="vp-code-group"><div class="tabs"><input type="radio" id="a">' +
@@ -578,6 +582,14 @@ test('generate writes nothing when a page fails, and fails on invalid UTF-8', ()
   write(dist, 'a.html', doc('<h1>A</h1><p><img src="/x.png"></p>'))
   expect(() => generate(dist)).toThrow('a.html: unsupported element: <img>')
   expect(readFileSync(join(dist, 'a.md'), 'utf8')).toBe(good)
+  // A copy path that is a directory fails before anything is written.
+  write(dist, 'z.html', doc('<h1>Z</h1>'))
+  mkdirSync(join(dist, 'z.md'))
+  write(dist, 'index.html', doc('<h1>Home again</h1>'))
+  expect(() => generate(dist)).toThrow('/z.md: exists and is not a file')
+  expect(readFileSync(join(dist, 'index.md'), 'utf8')).toBe(AGENT_BLOCK + '\n# Home\n')
+  rmSync(join(dist, 'z.md'), { recursive: true })
+  rmSync(join(dist, 'z.html'))
   write(dist, 'a.html', doc(''))
   expect(() => generate(dist)).toThrow('a.html: page converts to no content')
   expect(readFileSync(join(dist, 'a.md'), 'utf8')).toBe(good)
@@ -632,7 +644,16 @@ test('generate fails on VitePress syntax left in a page', () => {
 // converts a copy of the built pages, so
 // stale or broken copies in dist (which the build regenerates) do not fail
 // it; the Docker build runs the same checks in scripts/markdown-pages.ts.
-test.skipIf(!existsSync(join(DIST, 'index.html')))(
+// Skipped only when there is no build; a dist that cannot be read throws.
+const built = (() => {
+  try {
+    return statSync(join(DIST, 'index.html')).isFile()
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return false
+    throw e
+  }
+})()
+test.skipIf(!built)(
   'the built site converts to a valid copy of every page, with one identical block',
   () => {
     const dist = mkdtempSync(join(tmpdir(), 'mdpages-dist-'))

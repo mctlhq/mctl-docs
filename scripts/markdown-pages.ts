@@ -21,7 +21,7 @@
 // It holds only fixed URLs, is byte-identical on every page, changes only when
 // an endpoint changes, and its only top-level key is `agent`: readers strip
 // front matter of exactly that shape (AGENT_BLOCK_RE) before hashing.
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { lstatSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import MarkdownIt from 'markdown-it'
 import { parse, parseFragment, serialize } from 'parse5'
@@ -209,7 +209,7 @@ export function checkSupported(root: El): string[] {
     // a heading's permalink. The same classes anywhere else would lose text.
     if (classes(n).includes('lang') && !(t === 'span' && highlighted(n.parentNode!))) {
       add(`unsupported class="lang" on <${t}> outside a highlighted block`)
-    } else if (classes(n).includes('lang') && textOf(n) !== (langOf(n.parentNode!) ?? '')) {
+    } else if (classes(n).includes('lang') && (elements(n).length || textOf(n) !== (langOf(n.parentNode!) ?? ''))) {
       // The badge is dropped because the fence carries the language: it must say nothing else.
       add(`language badge "${textOf(n)}" differs from the block's language`)
     }
@@ -344,7 +344,11 @@ export function checkSupported(root: El): string[] {
         const kinds = (els: El[]) => new Set(els.map((m) => DELIMITER[m.tagName ?? '']).filter(Boolean))
         const [c, o] = [kinds(closed), kinds(opened)]
         if ([...c].some((k) => o.has(k))) add(`adjacent inline elements with nothing between them: ${at}`)
-        if (opened.some((m) => m.tagName === 'a') && (line[i - 1].value ?? '').endsWith('!')) add(`"!" right before a link: ${at}`)
+        // Only when nothing closes between them: a closing delimiter (code,
+        // bold...) already separates the ! from the [.
+        if (!closed.length && opened.some((m) => m.tagName === 'a') && (line[i - 1].value ?? '').endsWith('!')) {
+          add(`"!" right before a link: ${at}`)
+        }
       }
     }
   }
@@ -726,6 +730,14 @@ export function generate(distDir: string): string[] {
     const converted = htmlToMarkdown(html, url)
     for (const p of converted.problems) problems.push(`${page}: ${p}`)
     copies.push([copy, AGENT_BLOCK + '\n' + converted.markdown])
+  }
+  // A copy's path must be free or a file, or writing would fail halfway.
+  for (const [copy] of copies) {
+    try {
+      if (!lstatSync(join(distDir, copy)).isFile()) problems.push(`/${copy}: exists and is not a file`)
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+    }
   }
   // Nothing is written unless every page converts: a failed run leaves the
   // copies as they were.
