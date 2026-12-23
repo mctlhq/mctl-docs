@@ -759,14 +759,20 @@ export function sourcePages(sources: string[]): Page[] {
 
 /**
  * Files in dist that belong to no docs page: a .md file that is the copy
- * of no page, and an HTML page (404 aside) with no source, for which nginx
- * would advertise a copy that does not exist.
+ * of no page, an HTML page (404 aside) with no source, for which nginx
+ * would advertise a copy that does not exist, and anything that is not a
+ * directory or regular file.
  */
 function strayFiles(distDir: string, pages: Page[]): string[] {
   const problems: string[] = []
   const copies = new Set(pages.map((p) => p.copy))
   const htmls = new Set(pages.map((p) => p.html))
-  const files = (readdirSync(distDir, { recursive: true }) as string[]).map((f) => f.split(sep).join('/')).sort()
+  const entries = readdirSync(distDir, { recursive: true, withFileTypes: true })
+  const path = (e: (typeof entries)[number]) => relative(distDir, join(e.parentPath, e.name)).split(sep).join('/')
+  // A build holds only directories and regular files: a link could point
+  // pages or copies outside it.
+  for (const e of entries) if (!e.isFile() && !e.isDirectory()) problems.push(`${path(e)}: not a regular file or directory`)
+  const files = entries.filter((e) => e.isFile()).map(path).sort()
   for (const md of files.filter((f) => f.endsWith('.md'))) {
     if (!copies.has(md)) problems.push(`/${md}: no page for this copy`)
   }

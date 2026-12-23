@@ -622,6 +622,15 @@ test('generate writes nothing when dist holds a stray page or copy', () => {
   write(dist, 'notes.md', 'stray\n')
   expect(() => generate(dist, ['index.md'])).toThrow('/notes.md: no page for this copy\nold.html: no docs source for this page')
   expect(existsSync(join(dist, 'index.md'))).toBe(false)
+  // A linked directory (pages from outside the build) fails too.
+  rmSync(join(dist, 'old.html'))
+  rmSync(join(dist, 'notes.md'))
+  const outside = mkdtempSync(join(tmpdir(), 'mdpages-'))
+  write(outside, 'index.html', doc('<h1>Guide</h1>'))
+  symlinkSync(outside, join(dist, 'guide'))
+  expect(() => generate(dist, ['index.md', 'guide/index.md'])).toThrow('guide: not a regular file or directory')
+  expect(existsSync(join(dist, 'index.md'))).toBe(false)
+  expect(verifyDist(dist, ['index.md', 'guide/index.md'])).toContain('guide: not a regular file or directory')
 })
 
 test('generate never overwrites an existing copy', () => {
