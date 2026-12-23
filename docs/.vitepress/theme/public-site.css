@@ -389,3 +389,15 @@ html.mx-site {
     padding: 1.25rem;
   }
 }
+
+/* Without anchored popovers the directory is laid out in the header, next to
+   the Docs link itself, so the small-screen copy of that link stays hidden. The
+   shared sheet's own rule for it loses to its later `a:not(.mx-fallback)`. */
+@supports not (
+  selector(:popover-open) and (position-try-fallbacks: --mx-before-trigger) and (left: anchor(end))
+    and (position-anchor: --mx-invoker) and (anchor-scope: --mx-invoker)
+) {
+  .mx-head .mx-links .mx-picker .mx-more {
+    display: none;
+  }
+}

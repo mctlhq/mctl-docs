@@ -59,6 +59,12 @@ function applySystemTheme(dark: boolean) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? INK_PAPER : PAPER)
 }
 
+// A page change inside the docs keeps the header, so an open menu would stay open.
+function closeApps() {
+  const menu = document.getElementById('mx-apps')
+  if (menu?.hidePopover && menu.matches(':popover-open')) menu.hidePopover()
+}
+
 let dockFrame = 0
 function placeDocked(slotId: string, selector: string, topVar: string, leftVar: string) {
   const slot = document.getElementById(slotId)
@@ -91,7 +97,10 @@ let dockObserver: ResizeObserver | undefined
 if (typeof document !== 'undefined') {
   document.documentElement.classList.add('mx-site')
   watch(isDark, value => applySystemTheme(value), { immediate: true })
-  watch(() => route.path, () => nextTick(schedulePlace))
+  watch(() => route.path, () => {
+    closeApps()
+    nextTick(schedulePlace)
+  })
 }
 
 onMounted(() => {
