@@ -2,7 +2,7 @@
 
 > This document bundles the entire documentation set of the MCTL AI-Native Kubernetes & GitOps Platform into a single unified file designed for LLMs with large context windows (1M+ tokens).
 
-Generated: 2026-12-18T22:15:42.118Z
+Generated: 2026-12-23T00:56:36.973Z
 Total Files Included: 34
 
 ================================================================================
@@ -641,7 +641,9 @@ your workspace. [Open the portal](https://app.mctl.ai/) if you have portal acces
 
 A tenant provides a namespace, resource quotas, network policies and a Vault
 scope for workloads. Human access to individual platform tools is granted
-separately. See the [first-user checklist](/guides/first-user-checklist).
+separately. Use the [first-user checklist](/guides/first-user-checklist) to verify
+access. The [platform glossary](/reference/glossary) explains how namespaces,
+GitOps and ArgoCD fit together.
 
 ## Step 2: Connect your AI client
 
@@ -2106,7 +2108,11 @@ configuration writes require the developer role on the tenant (or platform admin
 
 ## Deploy a Service
 
-For a new service, use the repository-based [onboarding walkthrough](/guides/deploy-first-app).
+If your repository has no Dockerfile yet, start with the
+[service templates and CI setup](/guides/scaffolding). Once the image is ready
+to build, [deploy your first app](/guides/deploy-first-app) and check its
+default address before [connecting a custom domain](/guides/domains).
+
 The deployment tool accepts a repository and Git tag, not an arbitrary image URL:
 
 ```text
