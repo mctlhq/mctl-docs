@@ -715,6 +715,9 @@ function walk(dir: string, base = dir): string[] {
   return readdirSync(dir, { withFileTypes: true })
     .flatMap((e) => {
       const full = join(dir, e.name)
+      // A build holds only directories and regular files: a link (to a
+      // directory of pages, say) would be listed as one file and skipped.
+      if (!e.isDirectory() && !e.isFile()) throw new Error(`${relative(base, full)}: not a regular file or directory`)
       return e.isDirectory() ? walk(full, base) : [relative(base, full).split('\\').join('/')]
     })
     .sort()
@@ -727,6 +730,9 @@ function walk(dir: string, base = dir): string[] {
 export function builtPages(distDir: string): string[] {
   const pages = walk(distDir).filter((p) => p.endsWith('.html') && p !== '404.html')
   if (!pages.includes('index.html')) throw new Error(`${distDir} has no index.html: not a complete build`)
+  // Page paths go into URLs unencoded: only characters that need no encoding.
+  const odd = pages.find((p) => !/^[A-Za-z0-9._\/-]+$/.test(p))
+  if (odd) throw new Error(`${odd}: page paths may use only letters, digits, ".", "_", "-" and "/"; rename it`)
   // A page or directory named x.md would have its clean URL /x.md served
   // as a Markdown copy.
   const mdNamed = pages.find((p) => p.replace(/\.html$/, '').split('/').some((seg) => seg.endsWith('.md')))

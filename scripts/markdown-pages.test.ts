@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, statSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, statSync, symlinkSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { getMarkdownFiles } from './generate-llms-full'
@@ -659,6 +659,22 @@ test('a page or directory whose name ends in .md fails: its clean URL would be a
     write(dist, page, doc('<h1>Client</h1>'))
     expect(() => generate(dist)).toThrow(`${page}: a page or directory name ending in .md clashes with the Markdown copy URLs; rename it`)
   }
+})
+
+test('page paths with URL-reserved characters, and links in the build, fail', () => {
+  for (const page of ['guides/client#setup.html', 'guides/a b.html', 'guides/q?.html']) {
+    const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
+    write(dist, 'index.html', doc('<h1>Home</h1>'))
+    write(dist, page, doc('<h1>P</h1>'))
+    expect(() => generate(dist)).toThrow(`${page}: page paths may use only letters, digits, ".", "_", "-" and "/"; rename it`)
+  }
+  const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
+  const pages = mkdtempSync(join(tmpdir(), 'mdpages-'))
+  write(dist, 'index.html', doc('<h1>Home</h1>'))
+  write(pages, 'a.html', doc('<h1>A</h1>'))
+  symlinkSync(pages, join(dist, 'guides'))
+  expect(() => generate(dist)).toThrow('guides: not a regular file or directory')
+  expect(() => verifyDist(dist)).toThrow('guides: not a regular file or directory')
 })
 
 test('a build without the home page fails instead of writing nothing', () => {
