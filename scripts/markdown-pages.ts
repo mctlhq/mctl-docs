@@ -799,6 +799,12 @@ function builtHtml(distDir: string, page: Page): string | null {
  */
 export function generate(distDir: string, sources: string[]): string[] {
   const pages = sourcePages(sources)
+  // The dist-level checks verifyDist() makes that need no copy (stray
+  // copies and pages, anything not a directory or regular file) run first,
+  // before any file is read: a run that verification would reject reads
+  // and writes nothing.
+  const stray = strayFiles(distDir, pages)
+  if (stray.length) throw new Error(stray.join('\n'))
   const problems: string[] = []
   const copies: [string, string][] = []
   for (const page of pages) {
@@ -816,10 +822,6 @@ export function generate(distDir: string, sources: string[]): string[] {
     for (const p of converted.problems) problems.push(`${page.html}: ${p}`)
     copies.push([page.copy, AGENT_BLOCK + '\n' + converted.markdown])
   }
-  // Every dist-level check verifyDist() makes that needs no copy runs
-  // here too (missing pages above, stray copies and pages here), so a run
-  // that verification would reject writes nothing.
-  problems.push(...strayFiles(distDir, pages))
   // generate() writes into a fresh build only: an existing copy is never
   // overwritten, so a failed write cannot leave old and new copies mixed.
   for (const [copy] of copies) {
@@ -851,8 +853,11 @@ export function checkCopy(copy: string): string[] {
  * dist must hold no other copy and no other page.
  */
 export function verifyDist(distDir: string, sources: string[]): string[] {
-  const problems: string[] = []
   const pages = sourcePages(sources)
+  // Checked first: a page is read only from a build of directories and
+  // regular files.
+  const problems = strayFiles(distDir, pages)
+  if (problems.some((p) => p.endsWith(': not a regular file or directory'))) return problems
   for (const page of pages) {
     const html = builtHtml(distDir, page)
     if (html === null) {
@@ -882,7 +887,6 @@ export function verifyDist(distDir: string, sources: string[]): string[] {
       }
     }
   }
-  problems.push(...strayFiles(distDir, pages))
   return problems
 }
 

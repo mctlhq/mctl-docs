@@ -630,7 +630,13 @@ test('generate writes nothing when dist holds a stray page or copy', () => {
   symlinkSync(outside, join(dist, 'guide'))
   expect(() => generate(dist, ['index.md', 'guide/index.md'])).toThrow('guide: not a regular file or directory')
   expect(existsSync(join(dist, 'index.md'))).toBe(false)
-  expect(verifyDist(dist, ['index.md', 'guide/index.md'])).toContain('guide: not a regular file or directory')
+  expect(verifyDist(dist, ['index.md', 'guide/index.md'])).toEqual(['guide: not a regular file or directory'])
+  // A FIFO at a page's path is never opened (reading it would block).
+  rmSync(join(dist, 'guide'))
+  rmSync(join(dist, 'index.html'))
+  expect(Bun.spawnSync(['mkfifo', join(dist, 'index.html')]).exitCode).toBe(0)
+  expect(() => generate(dist, ['index.md'])).toThrow('index.html: not a regular file or directory')
+  expect(verifyDist(dist, ['index.md'])).toEqual(['index.html: not a regular file or directory'])
 })
 
 test('generate never overwrites an existing copy', () => {
@@ -687,7 +693,7 @@ test('generate writes a copy for every built page and verifyDist checks them', (
 
   rmSync(join(dist, 'api/index.md'))
   write(dist, 'stray.md', AGENT_BLOCK + '\n# Stray\n')
-  expect(verifyDist(dist, sourcesIn(dist))).toEqual(['api/index.html: no Markdown copy at /api/index.md', '/stray.md: no page for this copy'])
+  expect(verifyDist(dist, sourcesIn(dist))).toEqual(['/stray.md: no page for this copy', 'api/index.html: no Markdown copy at /api/index.md'])
 })
 
 test('generate writes nothing when a page fails, and fails on invalid UTF-8', () => {
