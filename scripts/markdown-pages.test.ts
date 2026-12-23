@@ -369,6 +369,8 @@ describe('unsupported markup fails', () => {
     expect(problems(tab('A<a href="/x">x</a>'))).toEqual([button])
     expect(problems(tab(''))).toEqual([button])
     expect(problems('<div class="language-sh"><button class="copy">Run it</button><pre><code>x</code></pre></div>')).toEqual([button])
+    expect(problems('<div class="code-block-wrap"><pre>x</pre><button class="btn-copy"><a href="/security/authorization">copy</a></button></div>'))
+      .toEqual([button])
     expect(problems('<div class="language-sh"><span class="lang">bash</span><pre><code>x</code></pre></div>'))
       .toEqual(['language badge "bash" differs from the block\'s language'])
     expect(problems('<div class="language-sh"><span class="lang"><a href="/guides/services">sh</a></span><pre><code>x</code></pre></div>'))
@@ -648,6 +650,13 @@ test('generate writes nothing when a page fails, and fails on invalid UTF-8', ()
   regenerate(dist)
   writeFileSync(join(dist, 'a.md'), '\uFEFF' + readFileSync(join(dist, 'a.md'), 'utf8'))
   expect(verifyDist(dist)).toContain('/a.md: does not start with the agent block and a blank line')
+})
+
+test('a page whose name ends in .md fails: its clean URL would be a copy URL', () => {
+  const dist = mkdtempSync(join(tmpdir(), 'mdpages-'))
+  write(dist, 'index.html', doc('<h1>Home</h1>'))
+  write(dist, 'guides/client.md.html', doc('<h1>Client</h1>'))
+  expect(() => generate(dist)).toThrow('guides/client.md.html: a page name ending in .md clashes with the Markdown copy URLs; rename it')
 })
 
 test('a build without the home page fails instead of writing nothing', () => {

@@ -200,7 +200,7 @@ export function checkSupported(root: El): string[] {
     // A code block's copy button is empty; McpSetup's copy button says only
     // "copy"; a tab button is plain text, published as its panel's label.
     const copyButton = (classes(n).includes('copy') && highlighted(n.parentNode!) && !textOf(n).trim()) ||
-      (classes(n).includes('btn-copy') && textOf(n).trim().toLowerCase() === 'copy')
+      (classes(n).includes('btn-copy') && plainText(n) && textOf(n).trim().toLowerCase() === 'copy')
     if (t === 'button' && !(copyButton || (a.role === 'tab' && plainText(n)))) {
       add('unsupported <button>: only empty or "copy" copy buttons and plain-text McpSetup tabs')
     }
@@ -727,6 +727,9 @@ function walk(dir: string, base = dir): string[] {
 export function builtPages(distDir: string): string[] {
   const pages = walk(distDir).filter((p) => p.endsWith('.html') && p !== '404.html')
   if (!pages.includes('index.html')) throw new Error(`${distDir} has no index.html: not a complete build`)
+  // A page named x.md.html would have its clean URL /x.md served as a Markdown copy.
+  const mdNamed = pages.find((p) => p.endsWith('.md.html'))
+  if (mdNamed) throw new Error(`${mdNamed}: a page name ending in .md clashes with the Markdown copy URLs; rename it`)
   const set = new Set(pages)
   for (const p of pages) {
     const dirIndex = p.replace(/\.html$/, '/index.html')
