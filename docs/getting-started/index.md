@@ -24,7 +24,9 @@ your workspace. [Open the portal](https://app.mctl.ai/) if you have portal acces
 
 A tenant provides a namespace, resource quotas, network policies and a Vault
 scope for workloads. Human access to individual platform tools is granted
-separately. See the [first-user checklist](/guides/first-user-checklist).
+separately. Use the [first-user checklist](/guides/first-user-checklist) to verify
+access. The [platform glossary](/reference/glossary) explains how namespaces,
+GitOps and ArgoCD fit together.
 
 ## Step 2: Connect your AI client
 

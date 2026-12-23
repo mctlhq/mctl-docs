@@ -10,7 +10,11 @@ configuration writes require the developer role on the tenant (or platform admin
 
 ## Deploy a Service
 
-For a new service, use the repository-based [onboarding walkthrough](/guides/deploy-first-app).
+If your repository has no Dockerfile yet, start with the
+[service templates and CI setup](/guides/scaffolding). Once the image is ready
+to build, [deploy your first app](/guides/deploy-first-app) and check its
+default address before [connecting a custom domain](/guides/domains).
+
 The deployment tool accepts a repository and Git tag, not an arbitrary image URL:
 
 ```text
