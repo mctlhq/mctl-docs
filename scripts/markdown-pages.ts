@@ -714,6 +714,9 @@ function readUtf8(path: string): string {
   }
 }
 
+/** Page stems whose URL nginx.conf answers itself (`location = /...`). */
+export const RESERVED_PAGES = ['healthz', 'readyz', '404']
+
 /** A docs page: its source, the HTML VitePress builds from it, its copy and its URL. */
 export type Page = { src: string; html: string; copy: string; url: string }
 
@@ -726,13 +729,16 @@ export type Page = { src: string; html: string; copy: string; url: string }
 export function sourcePages(sources: string[]): Page[] {
   const problems: string[] = []
   const pages = [...sources].sort().map((src) => {
-    if (!/^[A-Za-z0-9._/-]+\.md$/.test(src)) {
-      problems.push(`${src}: source paths may use only letters, digits, ".", "_", "-" and "/"`)
+    // No dot before .md: a name such as x.md.md, x.html.md or x.png.md
+    // would have a URL nginx serves as a copy, a page or an image.
+    if (!/^[A-Za-z0-9_-]+(\/[A-Za-z0-9_-]+)*\.md$/.test(src)) {
+      problems.push(`${src}: source paths may use only letters, digits, "_", "-" and "/", then .md`)
     }
-    // x.md.md would be served at /x.md, a copy URL; x.html.md at /x.html.
     const stem = src.replace(/\.md$/, '')
-    if (stem.split('/').some((seg) => !seg || seg.endsWith('.md') || seg.endsWith('.html'))) {
-      problems.push(`${src}: a name ending in .md or .html clashes with page or copy URLs`)
+    // URLs nginx answers itself (nginx.conf): health checks, the 404 page, assets.
+    const [first] = stem.split('/')
+    if (RESERVED_PAGES.includes(stem) || (first === 'assets' && stem !== 'assets')) {
+      problems.push(`${src}: its URL /${stem} is reserved in nginx.conf`)
     }
     const html = `${stem}.html`
     return { src, html, copy: src, url: pageOf(html).url }

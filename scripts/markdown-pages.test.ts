@@ -12,6 +12,7 @@ import {
   htmlToMarkdown,
   markdownPath,
   pageOf,
+  RESERVED_PAGES,
   roundTripHtml,
   sourcePages,
   verifyDist,
@@ -90,13 +91,23 @@ describe('URL scheme', () => {
 
   test('source names whose URLs would clash or need encoding fail, checked as written', () => {
     expect(() => sourcePages(['guide.md', 'guide/index.md'])).toThrow('guide.md and guide/index.md would share the URL /guide/')
-    // x.md.md would be served at /x.md, a copy URL; index.html.md at /index.html, the home page.
-    for (const src of ['guides/client.md.md', 'guides/client.md/index.md', 'index.html.md', 'a.html/b.md']) {
-      expect(() => sourcePages(['index.md', src])).toThrow(`${src}: a name ending in .md or .html clashes with page or copy URLs`)
+    // No dots before .md (x.md.md would be served at /x.md, a copy URL; index.html.md at
+    // /index.html; x.png.md as an image), and a literal backslash is not a separator.
+    for (const src of ['guides/client.md.md', 'guides/client.md/index.md', 'index.html.md', 'a.html/b.md', 'logo.png.md',
+      'guides\\a.md', 'guides/client#setup.md', 'guides/a b.md', 'guides/q?.md']) {
+      expect(() => sourcePages(['index.md', src])).toThrow(`${src}: source paths may use only letters, digits, "_", "-" and "/", then .md`)
     }
-    // A literal backslash is not a separator: it is rejected, not turned into "/".
-    for (const src of ['guides\\a.md', 'guides/client#setup.md', 'guides/a b.md', 'guides/q?.md']) {
-      expect(() => sourcePages(['guides/a.md', src])).toThrow(`${src}: source paths may use only letters, digits, ".", "_", "-" and "/"`)
+  })
+
+  test('source pages at a URL nginx answers itself fail', () => {
+    // Every exact and prefix location in nginx.conf, except / itself.
+    const conf = readFileSync(join(import.meta.dir, '..', 'nginx.conf'), 'utf8')
+    const exact = [...conf.matchAll(/location = \/([^\s]+) \{/g)].map((m) => m[1].replace(/\.html$/, ''))
+    const prefixes = [...conf.matchAll(/location \/([^\s]+)\/ \{/g)].map((m) => m[1])
+    expect(exact.sort()).toEqual([...RESERVED_PAGES].sort())
+    expect(prefixes).toEqual(['assets'])
+    for (const stem of [...exact, 'assets/x']) {
+      expect(() => sourcePages(['index.md', `${stem}.md`])).toThrow(`${stem}.md: its URL /${stem} is reserved in nginx.conf`)
     }
   })
 })
