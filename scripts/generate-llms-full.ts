@@ -10,7 +10,7 @@ const EXCLUDE_DIRS = new Set(["public", ".vitepress", "node_modules", ".git"]);
 /**
  * Recursively collect all .md files in the docs directory
  */
-async function getMarkdownFiles(dir: string): Promise<string[]> {
+export async function getMarkdownFiles(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true });
   const files: string[] = [];
 
@@ -31,10 +31,10 @@ async function getMarkdownFiles(dir: string): Promise<string[]> {
 /**
  * Sort markdown files logically: index.md first, then by directory and filename
  */
-function sortFiles(files: string[]): string[] {
+export function sortFiles(files: string[], root: string = DOCS_DIR): string[] {
   return files.sort((a, b) => {
-    const relA = relative(DOCS_DIR, a);
-    const relB = relative(DOCS_DIR, b);
+    const relA = relative(root, a);
+    const relB = relative(root, b);
 
     if (relA === "index.md") return -1;
     if (relB === "index.md") return 1;
@@ -89,7 +89,11 @@ async function main() {
   );
 }
 
-main().catch((err) => {
-  console.error("❌ Failed to generate llms-full.txt:", err);
-  process.exit(1);
-});
+// scripts/markdown-pages.ts imports the page list from here; only generate
+// llms-full.txt when this file is run directly.
+if (import.meta.main) {
+  main().catch((err) => {
+    console.error("❌ Failed to generate llms-full.txt:", err);
+    process.exit(1);
+  });
+}

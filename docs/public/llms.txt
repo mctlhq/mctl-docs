@@ -21,3 +21,42 @@
 - [Full Consolidated Context (llms-full.txt)](https://docs.mctl.ai/llms-full.txt): Single-file compilation of the documentation pages.
 - [Full Tools Reference](https://docs.mctl.ai/mcp/tools-reference): Tool catalog; use MCP tools/list for current parameter schemas.
 - [Architecture & GitOps](https://docs.mctl.ai/guides/deploy-first-app): Detailed guide on ArgoCD and mctl-api synchronization.
+
+## Markdown copies
+
+Every page has a Markdown copy at its URL plus `.md`; a directory page such as `/getting-started/` has it at `/getting-started/index.md`, and the home page at `/index.md`. Each copy starts with the same short front-matter block whose only key is `agent`; strip it before comparing page versions.
+
+- [Platform documentation](https://docs.mctl.ai/index.md)
+- [REST API](https://docs.mctl.ai/api/index.md)
+- [Getting Started](https://docs.mctl.ai/getting-started/index.md)
+- [Database Provisioning](https://docs.mctl.ai/guides/databases.md)
+- [Deploy your first app](https://docs.mctl.ai/guides/deploy-first-app.md)
+- [Custom Domains](https://docs.mctl.ai/guides/domains.md)
+- [First-user checklist](https://docs.mctl.ai/guides/first-user-checklist.md)
+- [GitOps Workflows](https://docs.mctl.ai/guides/gitops-workflows.md)
+- [kubectl Access](https://docs.mctl.ai/guides/kubectl.md)
+- [Preview Environments](https://docs.mctl.ai/guides/previews.md)
+- [Rollbacks](https://docs.mctl.ai/guides/rollbacks.md)
+- [Scaffolding a service for mctl deploy](https://docs.mctl.ai/guides/scaffolding.md)
+- [Scaling](https://docs.mctl.ai/guides/scaling.md)
+- [Service Deployment](https://docs.mctl.ai/guides/services.md)
+- [Tenant Management](https://docs.mctl.ai/guides/tenants.md)
+- [Human Input: Agent Author Guide](https://docs.mctl.ai/human-input/agent-authors.md)
+- [Human Input: Architecture](https://docs.mctl.ai/human-input/architecture.md)
+- [Human Input: Semantics](https://docs.mctl.ai/human-input/semantics.md)
+- [Human Input: Surface Adapter Guide](https://docs.mctl.ai/human-input/surface-adapters.md)
+- [Human Input: Surface Identity and Relay](https://docs.mctl.ai/human-input/surface-identity.md)
+- [Connecting to MCTL MCP Server](https://docs.mctl.ai/mcp/connecting.md)
+- [MCP Examples](https://docs.mctl.ai/mcp/examples.md)
+- [MCP Server Overview](https://docs.mctl.ai/mcp/overview.md)
+- [MCP Tools Reference](https://docs.mctl.ai/mcp/tools-reference.md)
+- [Architecture](https://docs.mctl.ai/platform/architecture.md)
+- [Components](https://docs.mctl.ai/platform/components.md)
+- [What is MCTL?](https://docs.mctl.ai/platform/overview.md)
+- [Diagram Types](https://docs.mctl.ai/reference/diagrams.md)
+- [FAQ](https://docs.mctl.ai/reference/faq.md)
+- [Glossary](https://docs.mctl.ai/reference/glossary.md)
+- [Telemetry Attribute Catalog](https://docs.mctl.ai/reference/telemetry-attributes.md)
+- [Troubleshooting](https://docs.mctl.ai/reference/troubleshooting.md)
+- [Authentication](https://docs.mctl.ai/security/authentication.md)
+- [Authorization](https://docs.mctl.ai/security/authorization.md)
