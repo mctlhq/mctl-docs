@@ -204,7 +204,9 @@ export function checkSupported(root: El): string[] {
     if (t === 'button' && !(copyButton || (a.role === 'tab' && plainText(n)))) {
       add('unsupported <button>: only empty or "copy" copy buttons and plain-text McpSetup tabs')
     }
-    if (t === 'input' && !(a.type === 'radio' && inside(n, (m) => classes(m).includes('tabs')))) add('unsupported <input>: only code-group tab radios')
+    // A radio is dropped with its code group's tabs, so only there.
+    const groupTabs = classes(n.parentNode!).includes('tabs') && classes(n.parentNode!.parentNode!).includes('vp-code-group')
+    if (t === 'input' && !(a.type === 'radio' && groupTabs)) add('unsupported <input>: only code-group tab radios')
     // The chrome clean() drops: the language badge of a highlighted block and
     // a heading's permalink. The same classes anywhere else would lose text.
     if (classes(n).includes('lang') && !(t === 'span' && highlighted(n.parentNode!))) {
@@ -749,6 +751,8 @@ export function sourcePages(sources: string[]): Page[] {
     const stem = p.src.replace(/\.md$/, '')
     if (!/(^|\/)index$/.test(stem) && stems.has(`${stem}/index`)) problems.push(`${p.src} and ${stem}/index.md would share the URL /${stem}/`)
   }
+  // The home page must be among them: an empty or partial docs tree fails.
+  if (!sources.includes('index.md')) problems.push('no index.md: the docs sources have no home page')
   if (problems.length) throw new Error(problems.join('\n'))
   return pages
 }

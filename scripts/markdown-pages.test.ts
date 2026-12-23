@@ -89,8 +89,13 @@ describe('URL scheme', () => {
     ])
   })
 
+  test('sources without the home page, or none at all, fail', () => {
+    expect(() => sourcePages([])).toThrow('no index.md: the docs sources have no home page')
+    expect(() => sourcePages(['guides/a.md'])).toThrow('no index.md: the docs sources have no home page')
+  })
+
   test('source names whose URLs would clash or need encoding fail, checked as written', () => {
-    expect(() => sourcePages(['guide.md', 'guide/index.md'])).toThrow('guide.md and guide/index.md would share the URL /guide/')
+    expect(() => sourcePages(['index.md', 'guide.md', 'guide/index.md'])).toThrow('guide.md and guide/index.md would share the URL /guide/')
     // No dots before .md (x.md.md would be served at /x.md, a copy URL; index.html.md at
     // /index.html; x.png.md as an image), and a literal backslash is not a separator.
     for (const src of ['guides/client.md.md', 'guides/client.md/index.md', 'index.html.md', 'a.html/b.md', 'logo.png.md',
@@ -417,6 +422,11 @@ describe('unsupported markup fails', () => {
     expect(problems(group(''))).toEqual(['unsupported code-group label: plain text only'])
   })
 
+  test('a radio outside a code group\'s tabs', () => {
+    expect(problems('<div class="tabs"><input type="radio" id="mode"><label for="mode">Manual mode</label></div>'))
+      .toEqual(['unsupported <input>: only code-group tab radios'])
+  })
+
   test('controls other than copy buttons, tab buttons and code-group radios', () => {
     expect(problems('<p><button class="copy">Python</button><button class="btn-copy">Deploy</button></p>' +
       '<div role="tablist"><button role="tab" id="mcp-tab-a">A</button></div><div role="tabpanel" aria-labelledby="mcp-tab-a"></div>')).toEqual([
@@ -705,6 +715,17 @@ test('a truncated page fails the build', () => {
   write(dist, 'index.html', doc('<h1>Home</h1>'))
   write(dist, 'a.html', '<html><body><div class="vp-doc"><h1>Connect</h1>')
   expect(() => generate(dist, sourcesIn(dist))).toThrow('a.html: truncated, no closing </html>')
+})
+
+test('the CLI fails on empty docs and dist directories', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mdpages-'))
+  mkdirSync(join(dir, 'docs'))
+  mkdirSync(join(dir, 'dist'))
+  const run = Bun.spawnSync(['bun', 'run', join(import.meta.dir, 'markdown-pages.ts')], {
+    env: { ...process.env, MD_DIST_DIR: join(dir, 'dist'), MD_DOCS_DIR: join(dir, 'docs') },
+  })
+  expect(run.exitCode).toBe(1)
+  expect(run.stderr.toString()).toContain('no index.md: the docs sources have no home page')
 })
 
 test('the CLI checks the docs sources also when MD_DIST_DIR is set', () => {
