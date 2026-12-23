@@ -68,6 +68,12 @@ function closeApps() {
   return true
 }
 
+// The Docs link can point at the page already open, and Back can restore a page
+// with its menu still showing, so following a link closes the menu itself.
+function closeAppsOnLink(event: Event) {
+  if (event.target instanceof Element && event.target.closest('#mx-apps a')) closeApps()
+}
+
 // Each side of this width has its own menu: the Apps button and Docs link, or the
 // burger (same query as ecosystem.css). Crossing it hides the one in use, open or
 // not, so focus moves to the other side's button. The browser may drop focus from
@@ -143,6 +149,7 @@ onMounted(() => {
   // The prerendered button can take focus before this code is running.
   navFocused = !!document.activeElement?.matches(NAV)
   document.addEventListener('focusin', trackNavFocus)
+  document.addEventListener('click', closeAppsOnLink, true)
   document.addEventListener('focusout', trackNavFocus)
   narrow = window.matchMedia(NARROW)
   narrow.addEventListener('change', moveNavFocus)
@@ -155,6 +162,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', schedulePlace)
   window.removeEventListener('popstate', closeApps)
   document.removeEventListener('focusin', trackNavFocus)
+  document.removeEventListener('click', closeAppsOnLink, true)
   document.removeEventListener('focusout', trackNavFocus)
   narrow?.removeEventListener('change', moveNavFocus)
   if (dockFrame) cancelAnimationFrame(dockFrame)
