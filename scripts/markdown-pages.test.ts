@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'bun:test'
-import { cpSync, existsSync, mkdirSync, readdirSync, statSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { describe, expect, spyOn, test } from 'bun:test'
+import fs, { cpSync, existsSync, mkdirSync, readdirSync, statSync, symlinkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { getMarkdownFiles } from './generate-llms-full'
@@ -589,11 +589,28 @@ test('generate writes nothing when a page fails, and fails on invalid UTF-8', ()
   write(dist, 'index.html', doc('<h1>Home again</h1>'))
   const before = readdirSync(dist).sort()
   write(dist, 'b.html', doc('<h1>B</h1>'))
-  mkdirSync(join(dist, `b.md.${process.pid}.tmp`))
-  expect(() => generate(dist)).toThrow()
+  // A rename that fails puts back the copies already renamed and removes the temporary files.
+  write(dist, 'a.html', doc('<h1>A changed</h1>'))
+  const rename = fs.renameSync
+  const spy = spyOn(fs, 'renameSync').mockImplementation((from, to) => {
+    if (String(to).endsWith('b.md')) throw new Error('rename refused')
+    rename(from, to)
+  })
+  expect(() => generate(dist)).toThrow('rename refused')
+  spy.mockRestore()
+  expect(readFileSync(join(dist, 'a.md'), 'utf8')).toBe(good)
   expect(readFileSync(join(dist, 'index.md'), 'utf8')).toBe(AGENT_BLOCK + '\n# Home\n')
-  rmSync(join(dist, `b.md.${process.pid}.tmp`), { recursive: true })
+  expect(existsSync(join(dist, 'b.md'))).toBe(false)
+  // A link already at a temporary path is not written through: the run fails.
+  const now = spyOn(Date, 'now').mockReturnValue(42)
+  const link = join(dist, `index.md.${process.pid}.42.tmp`)
+  symlinkSync(join(dist, 'index.md'), link)
+  expect(() => generate(dist)).toThrow('EEXIST')
+  now.mockRestore()
+  expect(readFileSync(join(dist, 'index.md'), 'utf8')).toBe(AGENT_BLOCK + '\n# Home\n')
+  rmSync(link)
   rmSync(join(dist, 'b.html'))
+  write(dist, 'a.html', doc('<h1>A</h1>'))
   expect(readdirSync(dist).sort()).toEqual(before)
   // A copy path that is a directory fails before anything is written.
   write(dist, 'z.html', doc('<h1>Z</h1>'))
@@ -669,11 +686,13 @@ const built = (() => {
 })()
 test.skipIf(!built)(
   'the built site converts to a valid copy of every page, with one identical block',
-  () => {
+  async () => {
     const dist = mkdtempSync(join(tmpdir(), 'mdpages-dist-'))
     cpSync(DIST, dist, { recursive: true, filter: (src) => !src.endsWith('.md') })
     generate(dist)
-    expect(verifyDist(dist)).toEqual([])
+    // With the docs sources, so a partial build fails too.
+    const sources = (await getMarkdownFiles(DOCS)).map((f) => relative(DOCS, f).split('\\').join('/'))
+    expect(verifyDist(dist, sources)).toEqual([])
     const blocks = new Set(
       (Bun.spawnSync(['find', dist, '-name', '*.md']).stdout.toString().trim().split('\n'))
         .map((f) => AGENT_BLOCK_RE.exec(readFileSync(f, 'utf8'))?.[0]),

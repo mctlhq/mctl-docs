@@ -21,7 +21,7 @@
 // It holds only fixed URLs, is byte-identical on every page, changes only when
 // an endpoint changes, and its only top-level key is `agent`: readers strip
 // front matter of exactly that shape (AGENT_BLOCK_RE) before hashing.
-import { lstatSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import fs, { lstatSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import MarkdownIt from 'markdown-it'
 import { parse, parseFragment, serialize } from 'parse5'
@@ -746,18 +746,43 @@ export function generate(distDir: string): string[] {
   if (problems.length) throw new Error(problems.join('\n'))
   // Write every copy to a temporary file first, then rename them all into
   // place: a write that fails leaves every copy as it was.
-  const temp = (copy: string) => join(distDir, `${copy}.${process.pid}.tmp`)
+  // Temporary files are created exclusively (wx), so an existing file or
+  // link at that path fails instead of being written through.
+  const tag = `${process.pid}.${Date.now()}`
+  const temp = (copy: string) => join(distDir, `${copy}.${tag}.tmp`)
   const written: string[] = []
   try {
     for (const [copy, text] of copies) {
-      writeFileSync(temp(copy), text)
+      writeFileSync(temp(copy), text, { flag: 'wx' })
       written.push(temp(copy))
     }
   } catch (e) {
     for (const file of written) rmSync(file, { force: true })
     throw e
   }
-  for (const [copy] of copies) renameSync(temp(copy), join(distDir, copy))
+  // If a rename fails, the copies already renamed get their old text back.
+  const previous = new Map(copies.map(([copy]) => {
+    try {
+      return [copy, readFileSync(join(distDir, copy), 'utf8')] as const
+    } catch {
+      return [copy, null] as const
+    }
+  }))
+  const renamed: string[] = []
+  try {
+    for (const [copy] of copies) {
+      fs.renameSync(temp(copy), join(distDir, copy))
+      renamed.push(copy)
+    }
+  } catch (e) {
+    for (const copy of renamed) {
+      const old = previous.get(copy)
+      if (old === null || old === undefined) rmSync(join(distDir, copy), { force: true })
+      else writeFileSync(join(distDir, copy), old)
+    }
+    for (const file of written) rmSync(file, { force: true })
+    throw e
+  }
   return pages
 }
 
