@@ -68,28 +68,27 @@ function closeApps() {
   return true
 }
 
-// Each side of this width has its own Apps button (same query as ecosystem.css).
-// Crossing it hides the one in use, open menu or not, so focus moves to the other.
-// The browser may drop focus from a hidden button before the query reports the
-// change, so remember it: losing focus while still on screen is a real move away.
+// Each side of this width has its own menu: the Apps button and Docs link, or the
+// burger (same query as ecosystem.css). Crossing it hides the one in use, open or
+// not, so focus moves to the other side's button. The browser may drop focus from
+// a hidden element before the query reports the change, so remember it: losing
+// focus while still on screen is a real move away.
 const NARROW = '(max-width: 960px)'
 const APPS_BUTTON = '.mx-head [popovertarget="mx-apps"]'
-let appsFocused = false
-function isInApps(el: Element | null) {
-  return !!el?.matches(`${APPS_BUTTON}, #mx-apps *`)
-}
-function trackAppsFocus(event: FocusEvent) {
+const APPS = `${APPS_BUTTON}, #mx-apps *`
+const NAV = `${APPS}, .mx-links > *`
+let navFocused = false
+function trackNavFocus(event: FocusEvent) {
   const el = event.target
   if (!(el instanceof Element)) return
-  const inApps = isInApps(el)
   if (event.type === 'focusin') {
-    appsFocused = inApps
+    navFocused = el.matches(NAV)
     // Tabbing past the last link is not an outside click for the popover.
-    if (!inApps) closeApps()
-  } else if (inApps && el.getClientRects().length) appsFocused = false
+    if (!el.matches(APPS)) closeApps()
+  } else if (el.getClientRects().length) navFocused = false
 }
-function moveAppsFocus() {
-  const hadFocus = appsFocused
+function moveNavFocus() {
+  const hadFocus = navFocused
   closeApps()
   if (!hadFocus) return
   Array.from(document.querySelectorAll<HTMLElement>(APPS_BUTTON)).find(item => item.getClientRects().length)?.focus({ preventScroll: true })
@@ -142,11 +141,11 @@ onMounted(() => {
   window.addEventListener('resize', schedulePlace)
   window.addEventListener('popstate', closeApps)
   // The prerendered button can take focus before this code is running.
-  appsFocused = isInApps(document.activeElement)
-  document.addEventListener('focusin', trackAppsFocus)
-  document.addEventListener('focusout', trackAppsFocus)
+  navFocused = !!document.activeElement?.matches(NAV)
+  document.addEventListener('focusin', trackNavFocus)
+  document.addEventListener('focusout', trackNavFocus)
   narrow = window.matchMedia(NARROW)
-  narrow.addEventListener('change', moveAppsFocus)
+  narrow.addEventListener('change', moveNavFocus)
   schedulePlace()
 })
 
@@ -155,9 +154,9 @@ onBeforeUnmount(() => {
   window.removeEventListener('scroll', schedulePlace)
   window.removeEventListener('resize', schedulePlace)
   window.removeEventListener('popstate', closeApps)
-  document.removeEventListener('focusin', trackAppsFocus)
-  document.removeEventListener('focusout', trackAppsFocus)
-  narrow?.removeEventListener('change', moveAppsFocus)
+  document.removeEventListener('focusin', trackNavFocus)
+  document.removeEventListener('focusout', trackNavFocus)
+  narrow?.removeEventListener('change', moveNavFocus)
   if (dockFrame) cancelAnimationFrame(dockFrame)
 })
 </script>
