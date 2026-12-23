@@ -388,6 +388,13 @@ describe('unsupported markup fails', () => {
     ])
   })
 
+  test('link attributes the copy would lose', () => {
+    expect(problems('<p><a href="/guides/services" title="Requires workspace admin access">Deploy</a></p>'))
+      .toEqual(['unsupported link attributes: <a title>'])
+    expect(problems('<p><a href="/x" aria-label="Open the guide">x</a></p>')).toEqual(['unsupported link attributes: <a aria-label>'])
+    expect(problems('<p><a href="https://x.dev/" target="_blank" rel="noreferrer" data-v-1a2b="">x</a></p>')).toEqual([])
+  })
+
   test('links other than #, site-relative, http(s) and mailto', () => {
     expect(problems('<p><a href="javascript:alert(1)">a</a><a href="../x">b</a><a href="//evil.example/y">c</a><a>d</a></p>')).toEqual([
       'unsupported link: <a href="javascript:alert(1)">',
@@ -600,6 +607,11 @@ test('generate writes nothing when a page fails, and fails on invalid UTF-8', ()
     Buffer.from([0xff]), Buffer.from('</p></div></main></body></html>')]))
   expect(() => generate(dist)).toThrow('a.html: not valid UTF-8')
   expect(() => verifyDist(dist)).toThrow('a.html: not valid UTF-8')
+  // A copy that starts with a byte order mark fails: readers see the bytes.
+  write(dist, 'a.html', doc('<h1>A</h1>'))
+  generate(dist)
+  writeFileSync(join(dist, 'a.md'), '\uFEFF' + readFileSync(join(dist, 'a.md'), 'utf8'))
+  expect(verifyDist(dist)).toContain('/a.md: does not start with the agent block and a blank line')
 })
 
 test('a build without the home page fails instead of writing nothing', () => {

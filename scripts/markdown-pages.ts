@@ -233,6 +233,11 @@ export function checkSupported(root: El): string[] {
       if (!(href.startsWith('#') || /^https?:\/\//i.test(href) || /^mailto:/i.test(href) || /^\/(?!\/)/.test(href))) {
         add(`unsupported link: <a href="${a.href ?? ''}">`)
       }
+      // The copy keeps only the link target: an attribute with content (a
+      // title, an aria-label other than a permalink's) would be lost.
+      const extra = Object.keys(a).filter((k) => !['href', 'class', 'rel', 'target'].includes(k) && !k.startsWith('data-v-') &&
+        !(k === 'aria-label' && classes(n).includes('header-anchor')))
+      if (extra.length) add(`unsupported link attributes: <a ${extra.join(' ')}>`)
     }
     if (t === 'pre') {
       const parent = n.parentNode!
@@ -683,7 +688,9 @@ export function complete(html: string): boolean {
 /** A built file as UTF-8; an invalid byte fails instead of becoming U+FFFD. */
 function readUtf8(path: string): string {
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(readFileSync(path))
+    // ignoreBOM keeps a byte order mark in the text, so a copy that starts
+    // with one fails the agent-block check like any other prefix.
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(readFileSync(path))
   } catch (e) {
     if (e instanceof TypeError) throw new Error(`${path}: not valid UTF-8`)
     throw e
