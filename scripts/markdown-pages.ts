@@ -219,11 +219,11 @@ export function checkSupported(root: El): string[] {
         !textOf(n).split('\u200b').join('').trim())) {
       add(`unsupported class="header-anchor" on <${t}> outside an empty heading permalink`)
     }
-    // The pages' lists are plain <ol>/<ul>/<li>; turndown ignores reversed,
-    // type and value, so any attribute on them fails.
-    if (['ol', 'ul', 'li'].includes(t) && (n.attrs ?? []).length) {
-      add(`unsupported list attributes: <${t} ${(n.attrs ?? []).map((x) => x.name).join(' ')}>`)
-    }
+    // Only the attributes the built pages use: any other (a title, a list's
+    // start or value, an aria-label) could carry content the copy loses.
+    const extra = Object.keys(a).filter((k) => !k.startsWith('data-v-') && !(ATTRIBUTES[t] ?? []).includes(k))
+    if (extra.length) add(`unsupported attributes: <${t} ${extra.join(' ')}>`)
+    if ('aria-label' in a && !classes(n).includes('header-anchor')) add(`unsupported attributes: <${t} aria-label>`)
     if (t === 'br') {
       if (inside(n, (m) => /^h[1-6]$/.test(m.tagName!))) add('line break inside a heading')
       else if (n.parentNode?.tagName !== 'p') add(`unsupported <br> inside <${n.parentNode?.tagName}>`)
@@ -233,11 +233,6 @@ export function checkSupported(root: El): string[] {
       if (!(href.startsWith('#') || /^https?:\/\//i.test(href) || /^mailto:/i.test(href) || /^\/(?!\/)/.test(href))) {
         add(`unsupported link: <a href="${a.href ?? ''}">`)
       }
-      // The copy keeps only the link target: an attribute with content (a
-      // title, an aria-label other than a permalink's) would be lost.
-      const extra = Object.keys(a).filter((k) => !['href', 'class', 'rel', 'target'].includes(k) && !k.startsWith('data-v-') &&
-        !(k === 'aria-label' && classes(n).includes('header-anchor')))
-      if (extra.length) add(`unsupported link attributes: <a ${extra.join(' ')}>`)
     }
     if (t === 'pre') {
       const parent = n.parentNode!
@@ -405,6 +400,17 @@ function leadingMarker(text: string): string {
   if (!marker) return text
   const at = /^\d/.test(marker) ? marker.search(/[.)]/) : 0
   return text.slice(0, at) + '\\' + text.slice(at)
+}
+
+// Attributes, per element, that the 34 built pages use in their content
+// (plus Vue's data-v-*; aria-label only on a heading's permalink).
+const ATTRIBUTES: Record<string, string[]> = {
+  a: ['href', 'class', 'rel', 'target', 'aria-label'], article: ['class'],
+  button: ['aria-controls', 'aria-selected', 'class', 'id', 'role', 'title'],
+  div: ['aria-labelledby', 'class', 'data-mermaid', 'id', 'role', 'style'],
+  h1: ['id', 'tabindex'], h2: ['id', 'tabindex'], h3: ['id', 'tabindex'], h4: ['id', 'tabindex'], h5: ['id', 'tabindex'],
+  h6: ['id', 'tabindex'], input: ['checked', 'id', 'name', 'type'], label: ['data-title', 'for'], p: ['class'],
+  pre: ['class', 'tabindex'], span: ['class', 'style'], table: ['tabindex'],
 }
 
 // Elements the 34 built pages contain inside their content.

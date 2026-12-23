@@ -237,7 +237,7 @@ describe('unsupported markup fails', () => {
 
   test('inline styles are not interpreted: only the strict grammar and the listed literal forms pass', () => {
     // Allowed: custom properties with plain values, and the literal forms VitePress and McpSetup emit.
-    expect(problems('<h1 style="--gap: 1.5rem; --w:50%">T</h1><div style="position:relative;"></div>' +
+    expect(problems('<h1>T</h1><div style="--gap: 1.5rem; --w:50%"></div><div style="position:relative;"></div>' +
       '<div role="tablist"><button role="tab" id="mcp-tab-a">A</button></div><div role="tabpanel" aria-labelledby="mcp-tab-a" style="display:none;"></div>' +
       '<div role="tabpanel" aria-labelledby="mcp-tab-a" style=""></div>' +
       '<div class="language-sh"><pre><code><span style="--shiki-light:#24292E;--shiki-dark:#E1E4E8;">x</span></code></pre></div>'))
@@ -246,6 +246,7 @@ describe('unsupported markup fails', () => {
     expect(problems('<p style="display:none;display:block">a</p><p style="visibility:hidden">b</p>' +
       '<div style="display:none;">c</div><p style="--c: url(x)">d</p>')).toEqual([
       'inline style not allowed: <p style="display:none;display:block">',
+      'unsupported attributes: <p style>',
       'inline style not allowed: <p style="visibility:hidden">',
       'inline style not allowed: <div style="display:none;">',
       'inline style not allowed: <p style="--c: url(x)">',
@@ -258,14 +259,17 @@ describe('unsupported markup fails', () => {
 
   test('the style grammar check does not backtrack on long inputs', () => {
     const start = performance.now()
-    expect(problems(`<h1 style="---:${' ;---:'.repeat(5000)}x!">T</h1>`).length).toBe(1)
+    expect(problems(`<div style="---:${' ;---:'.repeat(5000)}x!">T</div>`).length).toBe(1)
     expect(performance.now() - start).toBeLessThan(1000)
   })
 
   test('hidden elements, in the content or around it', () => {
     expect(problems('<p hidden>a</p><div aria-hidden="true">b</div><div inert>c</div>')).toEqual([
       'hidden element not supported: <p>',
+      'unsupported attributes: <p hidden>',
       'hidden element not supported: <div>',
+      'unsupported attributes: <div aria-hidden>',
+      'unsupported attributes: <div inert>',
     ])
     expect(problems('<h1>T</h1>', ' hidden')).toEqual(['hidden element not supported: <body>'])
   })
@@ -275,6 +279,7 @@ describe('unsupported markup fails', () => {
       'unsupported element: <script>',
       'unsupported element: <style>',
       'unsupported element: <img>',
+      'unsupported attributes: <img src>',
       'unsupported element: <del>',
       'unsupported element: <form>',
     ])
@@ -335,9 +340,9 @@ describe('unsupported markup fails', () => {
 
   test('attributes on lists, which turndown would drop', () => {
     expect(problems('<ol start="3" reversed><li>Deploy</li><li value="9">Verify</li></ol><ul class="x"><li>a</li></ul>')).toEqual([
-      'unsupported list attributes: <ol start reversed>',
-      'unsupported list attributes: <li value>',
-      'unsupported list attributes: <ul class>',
+      'unsupported attributes: <ol start reversed>',
+      'unsupported attributes: <li value>',
+      'unsupported attributes: <ul class>',
     ])
   })
 
@@ -349,7 +354,7 @@ describe('unsupported markup fails', () => {
     expect(problems('<div role="tab" id="mcp-tab-a">A</div>')).toEqual(['unsupported role="tab" on <div>'])
     expect(problems('<button role="tab" id="t">A</button>')).toEqual(['unsupported role="tab" on <button>'])
     expect(problems('<div role="tabpanel" aria-labelledby="nope"><p>p</p></div>')).toEqual(['unsupported role="tabpanel" on <div>'])
-    expect(problems('<p role="button">x</p>')).toEqual(['unsupported role="button" on <p>'])
+    expect(problems('<p role="button">x</p>')).toEqual(['unsupported role="button" on <p>', 'unsupported attributes: <p role>'])
   })
 
   test('content that clean() would drop: label, tab and button text, language badges', () => {
@@ -388,10 +393,15 @@ describe('unsupported markup fails', () => {
     ])
   })
 
+  test('attributes the copy would lose, on any element', () => {
+    expect(problems('<p><span title="Requires workspace admin access">Deploy</span></p>')).toEqual(['unsupported attributes: <span title>'])
+    expect(problems('<h2 title="t">T</h2><p lang="de">x</p>')).toEqual(['unsupported attributes: <h2 title>', 'unsupported attributes: <p lang>'])
+  })
+
   test('link attributes the copy would lose', () => {
     expect(problems('<p><a href="/guides/services" title="Requires workspace admin access">Deploy</a></p>'))
-      .toEqual(['unsupported link attributes: <a title>'])
-    expect(problems('<p><a href="/x" aria-label="Open the guide">x</a></p>')).toEqual(['unsupported link attributes: <a aria-label>'])
+      .toEqual(['unsupported attributes: <a title>'])
+    expect(problems('<p><a href="/x" aria-label="Open the guide">x</a></p>')).toEqual(['unsupported attributes: <a aria-label>'])
     expect(problems('<p><a href="https://x.dev/" target="_blank" rel="noreferrer" data-v-1a2b="">x</a></p>')).toEqual([])
   })
 
@@ -409,6 +419,7 @@ describe('unsupported markup fails', () => {
     expect(problems(table('<th colspan="2">Both</th>', '<td>a</td><td>b</td>'))).toEqual([
       'unsupported table: merged cells',
       'unsupported table: rows with different cell counts',
+      'unsupported attributes: <th colspan>',
     ])
     expect(problems(table('<th>Steps</th>', '<td><ul><li>Install</li></ul></td>'))).toEqual(['unsupported table: block content in a cell'])
     expect(problems(table('<th>Cmd</th>', '<td><div class="language-sh"><pre><code>echo</code></pre></div></td>')))
@@ -435,6 +446,7 @@ describe('unsupported markup fails', () => {
     ])
     expect(problems('<div class="language-sh"><pre><code class="x">a</code></pre></div>')).toEqual([
       'unsupported <pre>: a highlighted block holds one plain <code>',
+      'unsupported attributes: <code class>',
     ])
     expect(problems('<div class="language-sh"><pre><code>a<b>b</b></code></pre></div>')).toEqual([
       'unsupported markup inside highlighted code',
@@ -679,7 +691,8 @@ test('generate fails on VitePress syntax left in a page', () => {
 // an incomplete build and fails, and one that cannot be read throws.
 const built = (() => {
   try {
-    return statSync(DIST).isDirectory()
+    if (!statSync(DIST).isDirectory()) throw new Error(`${DIST} exists but is not a directory`)
+    return true
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return false
     throw e
