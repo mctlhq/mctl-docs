@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.83](https://github.com/mctlhq/mctl-docs/compare/0.1.82...0.1.83) (2026-12-24)
+
+
+### Features
+
+* **docs:** use the shared Apps menu and ink icons from kit 0.29.0 ([90c318e](https://github.com/mctlhq/mctl-docs/commit/90c318e563e8f73545beb2d9929368b28ca5a7b2))
+* **docs:** use the shared Apps menu and ink icons from kit 0.29.0 ([0813427](https://github.com/mctlhq/mctl-docs/commit/08134276bf79afd6dab6b2d2780097ac59872af5))
+
+
+### Bug Fixes
+
+* **ui:** take the final Apps menu from kit 0.29.0 ([20d7ff9](https://github.com/mctlhq/mctl-docs/commit/20d7ff9ab3adec1c22f9321ebfbffe578b007ce8))
+
 ## [0.1.82](https://github.com/mctlhq/mctl-docs/compare/0.1.81...0.1.82) (2026-12-23)
 
 
