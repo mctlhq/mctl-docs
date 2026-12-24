@@ -51,12 +51,11 @@
   --vp-layout-max-width: 1440px;
   --vp-nav-bg-color: var(--surface-bg, #0a0b0d);
   /* Brand → accent */
-  /* brand-1 colours link and active-nav text: use the AA text role (0.14+),
-     falling back to the accent for older token sets. */
-  --vp-c-brand-1: var(--accent-text, var(--accent, #e25a3c));
-  --vp-c-brand-2: var(--accent-highlight, #ff8a6a);
-  --vp-c-brand-3: var(--accent-highlight, #ff8a6a);
-  --vp-c-brand-soft: color-mix(in srgb, var(--accent, #e25a3c) 14%, transparent);
+  /* brand-1 colours link and active-nav text: use the AA text role. */
+  --vp-c-brand-1: var(--accent-text);
+  --vp-c-brand-2: var(--accent-highlight);
+  --vp-c-brand-3: var(--accent-highlight);
+  --vp-c-brand-soft: color-mix(in srgb, var(--accent) 14%, transparent);
 
   /* Backgrounds → surface */
   --vp-c-bg: var(--surface-bg, #0a0b0d);
@@ -93,8 +92,8 @@
   --vp-c-danger-1: var(--status-bad, #ff6b6b);
   --vp-c-danger-2: color-mix(in srgb, var(--status-bad, #ff6b6b) 70%, transparent);
   --vp-c-danger-soft: color-mix(in srgb, var(--status-bad, #ff6b6b) 10%, transparent);
-  --vp-c-tip-1: var(--accent, #e25a3c);
-  --vp-c-tip-soft: color-mix(in srgb, var(--accent, #e25a3c) 10%, transparent);
+  --vp-c-tip-1: var(--accent);
+  --vp-c-tip-soft: color-mix(in srgb, var(--accent) 10%, transparent);
 
   /* Inline code: the neutral 0.19.0 roles (prose.css `code`). VitePress
      reads --vp-code-bg / --vp-code-color only for `:not(pre) > code`, so
@@ -103,7 +102,7 @@
   --vp-code-color: var(--code-fg, #e6e7e9);
   /* A code span inside a link follows the link, not the accent. */
   --vp-code-link-color: var(--surface-fg, #e6e7e9);
-  --vp-code-link-hover-color: var(--accent-text, var(--accent, #e25a3c));
+  --vp-code-link-hover-color: var(--accent-text);
 
   /* Code blocks */
   --vp-code-block-bg: var(--surface-card, #15181d);

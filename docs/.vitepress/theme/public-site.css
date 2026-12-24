@@ -171,13 +171,6 @@ html.mx-site {
 .Layout .mx-head {
   z-index: 70;
 }
-/* In a very short window the header scrolls away with the page. Keep it on screen
-   while the Apps menu or its button is in use, so focus is never out of sight.
-   No height query: the shared sheet's limit follows the root font size. */
-.Layout .mx-head:has(#mx-apps:popover-open, [popovertarget='mx-apps']:focus-visible) {
-  position: sticky;
-  top: 0;
-}
 
 .docs-home .VPLocalNav {
   display: none;

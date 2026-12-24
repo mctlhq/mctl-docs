@@ -59,47 +59,6 @@ function applySystemTheme(dark: boolean) {
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? INK_PAPER : PAPER)
 }
 
-// Moving inside the docs (another page, or Back to another heading) keeps the
-// header, so an open menu would stay open.
-function closeApps() {
-  const menu = document.getElementById('mx-apps')
-  if (!menu?.hidePopover || !menu.matches(':popover-open')) return false
-  menu.hidePopover()
-  return true
-}
-
-// The Docs link can point at the page already open, and Back can restore a page
-// with its menu still showing, so following a link closes the menu itself.
-function closeAppsOnLink(event: Event) {
-  if (event.target instanceof Element && event.target.closest('#mx-apps a')) closeApps()
-}
-
-// Each side of this width has its own menu: the Apps button and Docs link, or the
-// burger (same query as ecosystem.css). Crossing it hides the one in use, open or
-// not, so focus moves to the other side's button. The browser may drop focus from
-// a hidden element before the query reports the change, so remember it: losing
-// focus while still on screen is a real move away.
-const NARROW = '(max-width: 960px)'
-const APPS_BUTTON = '.mx-head [popovertarget="mx-apps"]'
-const APPS = `${APPS_BUTTON}, #mx-apps *`
-const NAV = `${APPS}, .mx-links > *`
-let navFocused = false
-function trackNavFocus(event: FocusEvent) {
-  const el = event.target
-  if (!(el instanceof Element)) return
-  if (event.type === 'focusin') {
-    navFocused = el.matches(NAV)
-    // Tabbing past the last link is not an outside click for the popover.
-    if (!el.matches(APPS)) closeApps()
-  } else if (el.getClientRects().length) navFocused = false
-}
-function moveNavFocus() {
-  const hadFocus = navFocused
-  closeApps()
-  if (!hadFocus) return
-  Array.from(document.querySelectorAll<HTMLElement>(APPS_BUTTON)).find(item => item.getClientRects().length)?.focus({ preventScroll: true })
-}
-
 let dockFrame = 0
 function placeDocked(slotId: string, selector: string, topVar: string, leftVar: string) {
   const slot = document.getElementById(slotId)
@@ -128,15 +87,11 @@ function schedulePlace() {
 }
 
 let dockObserver: ResizeObserver | undefined
-let narrow: MediaQueryList | undefined
 
 if (typeof document !== 'undefined') {
   document.documentElement.classList.add('mx-site')
   watch(isDark, value => applySystemTheme(value), { immediate: true })
-  watch(() => route.path, () => {
-    closeApps()
-    nextTick(schedulePlace)
-  })
+  watch(() => route.path, () => nextTick(schedulePlace))
 }
 
 onMounted(() => {
@@ -145,14 +100,6 @@ onMounted(() => {
   if (head) dockObserver.observe(head)
   window.addEventListener('scroll', schedulePlace, { passive: true })
   window.addEventListener('resize', schedulePlace)
-  window.addEventListener('popstate', closeApps)
-  // The prerendered button can take focus before this code is running.
-  navFocused = !!document.activeElement?.matches(NAV)
-  document.addEventListener('focusin', trackNavFocus)
-  document.addEventListener('click', closeAppsOnLink, true)
-  document.addEventListener('focusout', trackNavFocus)
-  narrow = window.matchMedia(NARROW)
-  narrow.addEventListener('change', moveNavFocus)
   schedulePlace()
 })
 
@@ -160,11 +107,6 @@ onBeforeUnmount(() => {
   dockObserver?.disconnect()
   window.removeEventListener('scroll', schedulePlace)
   window.removeEventListener('resize', schedulePlace)
-  window.removeEventListener('popstate', closeApps)
-  document.removeEventListener('focusin', trackNavFocus)
-  document.removeEventListener('click', closeAppsOnLink, true)
-  document.removeEventListener('focusout', trackNavFocus)
-  narrow?.removeEventListener('change', moveNavFocus)
   if (dockFrame) cancelAnimationFrame(dockFrame)
 })
 </script>

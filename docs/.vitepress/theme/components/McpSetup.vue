@@ -290,20 +290,20 @@ const tabs = [
 .auth-hint a {
   color: var(--surface-fg, #e6e7e9);
   text-decoration: underline;
-  text-decoration-color: var(--link-underline, color-mix(in srgb, #e25a3c 45%, transparent));
+  text-decoration-color: var(--link-underline, color-mix(in srgb, currentColor 45%, transparent));
   text-underline-offset: 4px;
 }
 
 .auth-hint a:hover {
-  color: var(--accent-text, var(--accent, #e25a3c));
-  text-decoration-color: var(--accent, #e25a3c);
+  color: var(--accent-text);
+  text-decoration-color: var(--accent);
 }
 
 .auth-notice {
   font-size: var(--text-caption-size, 13px);
   line-height: 1.5;
   color: var(--surface-fg, #e6e7e9);
-  border-left: 2px solid var(--accent, #e25a3c);
+  border-left: 2px solid var(--accent);
   padding-left: 0.6rem;
   margin: 0 0 0.75rem;
 }
@@ -342,8 +342,8 @@ const tabs = [
 }
 
 .tab-btn.active {
-  color: var(--accent, #e25a3c);
-  border-bottom-color: var(--accent, #e25a3c);
+  color: var(--accent);
+  border-bottom-color: var(--accent);
 }
 
 .tab-content {
@@ -358,11 +358,11 @@ const tabs = [
 }
 
 .config-path code {
-  background: color-mix(in srgb, var(--accent, #e25a3c) 8%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   padding: 0.15rem 0.4rem;
   border-radius: 4px;
   font-size: var(--text-caption-size, 13px);
-  color: var(--accent, #e25a3c);
+  color: var(--accent);
 }
 
 .config-note {
@@ -377,11 +377,11 @@ const tabs = [
 }
 
 .config-note code {
-  background: color-mix(in srgb, var(--accent, #e25a3c) 8%, transparent);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   padding: 0.1rem 0.3rem;
   border-radius: 3px;
   font-size: var(--text-micro-size, 12px);
-  color: var(--accent, #e25a3c);
+  color: var(--accent);
 }
 
 /* ── Connector values (Claude.ai) ── */
@@ -466,8 +466,8 @@ const tabs = [
 }
 
 .btn-copy:hover {
-  color: var(--accent, #e25a3c);
-  border-color: var(--accent, #e25a3c);
+  color: var(--accent);
+  border-color: var(--accent);
 }
 
 .btn-copy.copied {
