@@ -10,7 +10,7 @@ function mermaidThemeVariables() {
   const card = token('--surface-card', '#15181d')
   const elevated = token('--surface-elevated', '#0f1114')
   const fg = token('--surface-fg', '#e6e7e9')
-  const accent = token('--accent', '#e25a3c')
+  const accent = token('--accent', '#191a1c')
   const line = token('--surface-line-strong', '#2a313a')
   return {
     background: bg, mainBkg: card, secondBkg: elevated, tertiaryColor: elevated,

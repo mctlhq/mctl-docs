@@ -5,36 +5,36 @@
 :root {
   /* Hero gradient — uses MCTL accent token */
   --vp-home-hero-name-color: transparent;
-  --vp-home-hero-name-background: linear-gradient(135deg, var(--accent, #e25a3c) 0%, var(--accent-highlight, #ff8a6a) 100%);
-  --vp-home-hero-image-background-image: radial-gradient(circle, color-mix(in srgb, var(--accent, #e25a3c) 8%, transparent) 0%, transparent 70%);
+  --vp-home-hero-name-background: linear-gradient(135deg, var(--accent) 0%, var(--accent-highlight) 100%);
+  --vp-home-hero-image-background-image: radial-gradient(circle, color-mix(in srgb, var(--accent) 8%, transparent) 0%, transparent 70%);
 
   /* Defaults */
   --vp-c-default-1: var(--surface-fg, #e6e7e9);
   --vp-c-default-2: var(--surface-fg-muted, #a4a8ae);
   --vp-c-default-3: var(--surface-fg-subtle, #7d828b);
-  --vp-c-default-soft: color-mix(in srgb, var(--accent, #e25a3c) 8%, transparent);
+  --vp-c-default-soft: color-mix(in srgb, var(--accent) 8%, transparent);
 
   /* Buttons */
-  --vp-button-brand-bg: var(--accent, #e25a3c);
+  --vp-button-brand-bg: var(--accent);
   --vp-button-brand-text: var(--surface-bg, #0a0b0d);
-  --vp-button-brand-hover-bg: var(--accent-highlight, #ff8a6a);
+  --vp-button-brand-hover-bg: var(--accent-highlight);
   --vp-button-brand-hover-text: var(--surface-bg, #0a0b0d);
   --vp-button-alt-bg: transparent;
-  --vp-button-alt-text: var(--accent, #e25a3c);
-  --vp-button-alt-border: color-mix(in srgb, var(--accent, #e25a3c) 40%, transparent);
-  --vp-button-alt-hover-bg: color-mix(in srgb, var(--accent, #e25a3c) 10%, transparent);
-  --vp-button-alt-hover-text: var(--accent, #e25a3c);
-  --vp-button-alt-hover-border: var(--accent, #e25a3c);
+  --vp-button-alt-text: var(--accent);
+  --vp-button-alt-border: color-mix(in srgb, var(--accent) 40%, transparent);
+  --vp-button-alt-hover-bg: color-mix(in srgb, var(--accent) 10%, transparent);
+  --vp-button-alt-hover-text: var(--accent);
+  --vp-button-alt-hover-border: var(--accent);
 
   /* Code blocks (inline code roles live in vitepress-bridge.css) */
   --vp-code-block-bg: var(--surface-card, #15181d);
 
   /* Custom blocks */
-  --vp-custom-block-tip-bg: color-mix(in srgb, var(--accent, #e25a3c) 6%, transparent);
-  --vp-custom-block-tip-border: color-mix(in srgb, var(--accent, #e25a3c) 30%, transparent);
+  --vp-custom-block-tip-bg: color-mix(in srgb, var(--accent) 6%, transparent);
+  --vp-custom-block-tip-border: color-mix(in srgb, var(--accent) 30%, transparent);
   --vp-custom-block-tip-text: var(--surface-fg, #e6e7e9);
-  --vp-custom-block-info-bg: color-mix(in srgb, var(--accent, #e25a3c) 6%, transparent);
-  --vp-custom-block-info-border: color-mix(in srgb, var(--accent, #e25a3c) 30%, transparent);
+  --vp-custom-block-info-bg: color-mix(in srgb, var(--accent) 6%, transparent);
+  --vp-custom-block-info-border: color-mix(in srgb, var(--accent) 30%, transparent);
   --vp-custom-block-info-text: var(--surface-fg, #e6e7e9);
   --vp-custom-block-warning-bg: color-mix(in srgb, var(--status-warn, #f5a524) 6%, transparent);
   --vp-custom-block-warning-border: color-mix(in srgb, var(--status-warn, #f5a524) 30%, transparent);
@@ -57,7 +57,7 @@
 }
 
 .VPHero .hex-logo {
-  color: var(--accent, #e25a3c);
+  color: var(--accent);
 }
 
 .VPHero {
@@ -112,7 +112,7 @@
 
 /* Sidebar active */
 .VPSidebar .is-active > .link > .text {
-  color: var(--accent, #e25a3c) !important;
+  color: var(--accent) !important;
 }
 
 /* ── Hide default VPFooter (DocsFooter replaces it) ── */
@@ -131,7 +131,7 @@
 }
 
 .VPFeature:hover {
-  border-color: var(--accent, #e25a3c) !important;
+  border-color: var(--accent) !important;
   transform: translateY(-4px);
   box-shadow: var(--shadow-md, 0 8px 24px rgba(0, 0, 0, 0.36));
 }
@@ -154,14 +154,14 @@
 .vp-doc a {
   color: var(--surface-fg, #e6e7e9);
   text-decoration: underline;
-  text-decoration-color: var(--link-underline, color-mix(in srgb, #e25a3c 45%, transparent));
+  text-decoration-color: var(--link-underline, color-mix(in srgb, currentColor 45%, transparent));
   text-underline-offset: 4px;
   transition: color 0.25s ease, text-decoration-color 0.25s ease;
 }
 
 .vp-doc a:hover {
-  color: var(--accent-text, var(--accent, #e25a3c));
-  text-decoration-color: var(--accent, #e25a3c);
+  color: var(--accent-text);
+  text-decoration-color: var(--accent);
 }
 
 /* Inline code: a hairline border as in prose.css; never on code blocks. */
@@ -175,12 +175,12 @@
    callout reads like any other content. */
 .vp-doc .custom-block a:not(.header-anchor) {
   color: var(--surface-fg, #e6e7e9);
-  text-decoration-color: var(--link-underline, color-mix(in srgb, #e25a3c 45%, transparent));
+  text-decoration-color: var(--link-underline, color-mix(in srgb, currentColor 45%, transparent));
 }
 
 .vp-doc .custom-block a:not(.header-anchor):hover,
 .vp-doc .custom-block a:not(.header-anchor):hover > code {
-  color: var(--accent-text, var(--accent, #e25a3c));
+  color: var(--accent-text);
 }
 
 .vp-doc .custom-block :not(pre) > code {
@@ -202,42 +202,42 @@
 }
 
 .VPButton.alt {
-  border: 1px solid color-mix(in srgb, var(--accent, #e25a3c) 40%, transparent) !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent) !important;
   background-color: transparent !important;
-  color: var(--accent, #e25a3c) !important;
+  color: var(--accent) !important;
 }
 
 .VPButton.alt:hover {
-  border-color: var(--accent, #e25a3c) !important;
-  background-color: color-mix(in srgb, var(--accent, #e25a3c) 10%, transparent) !important;
+  border-color: var(--accent) !important;
+  background-color: color-mix(in srgb, var(--accent) 10%, transparent) !important;
   box-shadow: none;
 }
 
 /* ── Tables ── */
 
 .vp-doc table {
-  border-color: color-mix(in srgb, var(--accent, #e25a3c) 15%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 15%, transparent);
 }
 
 .vp-doc tr {
-  border-color: color-mix(in srgb, var(--accent, #e25a3c) 10%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 10%, transparent);
   background-color: transparent;
 }
 
 .vp-doc tr:nth-child(2n) {
-  background-color: color-mix(in srgb, var(--accent, #e25a3c) 3%, transparent);
+  background-color: color-mix(in srgb, var(--accent) 3%, transparent);
 }
 
 .vp-doc th {
   color: var(--surface-fg, #e6e7e9);
   font-weight: var(--mctl-typography-font-weight-semibold, 600);
-  background-color: color-mix(in srgb, var(--accent, #e25a3c) 6%, transparent);
-  border-color: color-mix(in srgb, var(--accent, #e25a3c) 15%, transparent);
+  background-color: color-mix(in srgb, var(--accent) 6%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 15%, transparent);
 }
 
 .vp-doc td {
   color: var(--surface-fg, #e6e7e9);
-  border-color: color-mix(in srgb, var(--accent, #e25a3c) 10%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 /* ── Mermaid ── */
@@ -245,10 +245,10 @@
 .vp-doc .mermaid-diagram {
   margin: 1.5rem 0;
   padding: 1.25rem;
-  border: 1px solid color-mix(in srgb, var(--accent, #e25a3c) 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
   border-radius: 16px;
   background:
-    radial-gradient(circle at top, color-mix(in srgb, var(--accent, #e25a3c) 8%, transparent), transparent 45%),
+    radial-gradient(circle at top, color-mix(in srgb, var(--accent) 8%, transparent), transparent 45%),
     var(--surface-card, #15181d);
   overflow-x: auto;
   cursor: auto;
@@ -264,8 +264,8 @@
 
 .vp-doc .mermaid-diagram[data-mermaid-ready]:hover,
 .vp-doc .mermaid-diagram[data-mermaid-ready]:focus-visible {
-  border-color: color-mix(in srgb, var(--accent, #e25a3c) 45%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent, #e25a3c) 12%, transparent), var(--shadow-overlay, 0 16px 48px rgba(0, 0, 0, 0.48));
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent), var(--shadow-overlay, 0 16px 48px rgba(0, 0, 0, 0.48));
   outline: none;
   transform: translateY(-2px);
 }
@@ -318,14 +318,14 @@
   position: relative;
   width: min(1400px, calc(100vw - 4rem));
   max-height: calc(100vh - 4rem);
-  border: 1px solid color-mix(in srgb, var(--accent, #e25a3c) 28%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
   border-radius: 20px;
   background:
-    radial-gradient(circle at top, color-mix(in srgb, var(--accent, #e25a3c) 8%, transparent), transparent 42%),
+    radial-gradient(circle at top, color-mix(in srgb, var(--accent) 8%, transparent), transparent 42%),
     var(--surface-card, #15181d);
   box-shadow:
     var(--shadow-overlay, 0 16px 48px rgba(0, 0, 0, 0.48)),
-    0 0 0 1px color-mix(in srgb, var(--accent, #e25a3c) 8%, transparent);
+    0 0 0 1px color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
 .mermaid-overlay__close {
@@ -334,7 +334,7 @@
   right: 1rem;
   z-index: 1;
   padding: 0.55rem 0.85rem;
-  border: 1px solid color-mix(in srgb, var(--accent, #e25a3c) 30%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
   border-radius: 999px;
   background: color-mix(in srgb, var(--surface-bg, #0a0b0d) 78%, transparent);
   color: var(--surface-fg, #e6e7e9);
@@ -343,8 +343,8 @@
 }
 
 .mermaid-overlay__close:hover {
-  border-color: var(--accent, #e25a3c);
-  color: var(--accent, #e25a3c);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .mermaid-overlay__content {
@@ -379,20 +379,20 @@
 
 .mermaid-link-confirm__panel {
   width: min(560px, calc(100vw - 3rem));
-  border: 1px solid color-mix(in srgb, var(--accent, #e25a3c) 24%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
   border-radius: 20px;
   background:
-    radial-gradient(circle at top, color-mix(in srgb, var(--accent, #e25a3c) 8%, transparent), transparent 50%),
+    radial-gradient(circle at top, color-mix(in srgb, var(--accent) 8%, transparent), transparent 50%),
     var(--surface-card, #15181d);
   box-shadow:
     var(--shadow-overlay, 0 16px 48px rgba(0, 0, 0, 0.48)),
-    0 0 0 1px color-mix(in srgb, var(--accent, #e25a3c) 8%, transparent);
+    0 0 0 1px color-mix(in srgb, var(--accent) 8%, transparent);
   padding: 1.5rem;
 }
 
 .mermaid-link-confirm__eyebrow {
   margin: 0 0 0.5rem;
-  color: var(--accent, #e25a3c);
+  color: var(--accent);
   font-size: var(--text-caption-size, 13px);
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -414,9 +414,9 @@
 .mermaid-link-confirm__target {
   margin: 1rem 0 0;
   padding: 0.8rem 0.95rem;
-  border: 1px solid color-mix(in srgb, var(--accent, #e25a3c) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
   border-radius: 12px;
-  background: color-mix(in srgb, var(--accent, #e25a3c) 4%, transparent);
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
   color: var(--surface-fg, #e6e7e9);
   word-break: break-all;
 }
@@ -446,26 +446,26 @@
 }
 
 .mermaid-link-confirm__button--secondary {
-  border: 1px solid color-mix(in srgb, var(--accent, #e25a3c) 28%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
   background: transparent;
   color: var(--surface-fg, #e6e7e9);
 }
 
 .mermaid-link-confirm__button--secondary:hover {
-  border-color: var(--accent, #e25a3c);
-  color: var(--accent, #e25a3c);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .mermaid-link-confirm__button--primary {
-  border: 1px solid var(--accent, #e25a3c);
-  background: var(--accent, #e25a3c);
-  color: var(--accent-fg, #0a0b0d);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
 }
 
 .mermaid-link-confirm__button--primary:hover {
-  background: var(--accent-highlight, #ff8a6a);
-  border-color: var(--accent-highlight, #ff8a6a);
-  box-shadow: 0 0 24px color-mix(in srgb, var(--accent, #e25a3c) 22%, transparent);
+  background: var(--accent-highlight);
+  border-color: var(--accent-highlight);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 @media (max-width: 768px) {
@@ -513,11 +513,11 @@
 }
 
 .vp-code-group .tabs label.active {
-  color: var(--accent, #e25a3c);
+  color: var(--accent);
 }
 
 div[class*='language-'] {
-  border: 1px solid color-mix(in srgb, var(--accent, #e25a3c) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 12%, transparent);
   border-radius: 6px;
 }
 
@@ -525,12 +525,12 @@ div[class*='language-'] {
 
 .VPLocalSearchBox input {
   border-radius: 6px;
-  border-color: color-mix(in srgb, var(--accent, #e25a3c) 30%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 .VPLocalSearchBox input:focus {
-  border-color: var(--accent, #e25a3c);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent, #e25a3c) 10%, transparent);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 /* ── Headings ── */
@@ -543,7 +543,7 @@ div[class*='language-'] {
 .vp-doc h2 {
   color: var(--surface-fg, #e6e7e9);
   font-weight: var(--mctl-typography-font-weight-bold, 700);
-  border-color: color-mix(in srgb, var(--accent, #e25a3c) 15%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 15%, transparent);
 }
 
 .vp-doc h3 {
@@ -559,7 +559,7 @@ div[class*='language-'] {
 }
 
 .hero-brand__m {
-  color: var(--accent, #e25a3c);
+  color: var(--accent);
 }
 
 .hero-brand__ctl {
@@ -680,7 +680,7 @@ div[class*='language-'] {
 .mermaid-diagram .core > :is(rect, polygon, path),
 .mermaid-overlay__diagram .core > :is(rect, polygon, path) {
   fill: var(--surface-card, #15181d) !important;
-  stroke: var(--accent, #e25a3c) !important;
+  stroke: var(--accent) !important;
 }
 
 .mermaid-diagram .delivery > :is(rect, polygon, path),

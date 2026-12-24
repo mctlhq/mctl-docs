@@ -70,9 +70,9 @@ export default defineConfig({
   },
 
   head: [
-    ['link', { rel: 'icon', href: 'https://ui.mctl.ai/brand/favicon-docs.svg?v=2', type: 'image/svg+xml' }],
-    ['link', { rel: 'icon', href: '/favicon.ico?v=2', sizes: 'any' }],
-    ['link', { rel: 'apple-touch-icon', href: '/apple-touch-icon.png?v=2' }],
+    ['link', { rel: 'icon', href: 'https://ui.mctl.ai/brand/favicon-docs.svg?v=3', type: 'image/svg+xml' }],
+    ['link', { rel: 'icon', href: '/favicon.ico?v=3', sizes: 'any' }],
+    ['link', { rel: 'apple-touch-icon', href: '/apple-touch-icon.png?v=3' }],
     ['link', { rel: 'preconnect', href: 'https://fonts.googleapis.com' }],
     ['link', { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' }],
     ['link', { rel: 'preconnect', href: 'https://ui.mctl.ai' }],
@@ -85,12 +85,12 @@ export default defineConfig({
     ['link', { rel: 'stylesheet', href: 'https://ui.mctl.ai/0.28.0/prose.css' }],
     ['link', { rel: 'stylesheet', href: 'https://ui.mctl.ai/0.28.0/site.css' }],
     ['meta', { name: 'theme-color', content: '#faf9f6' }],
-    ['meta', { property: 'og:image', content: 'https://docs.mctl.ai/og-image.png?v=2' }],
+    ['meta', { property: 'og:image', content: 'https://docs.mctl.ai/og-image.png?v=3' }],
     ['meta', { property: 'og:image:width', content: '1200' }],
     ['meta', { property: 'og:image:height', content: '630' }],
     ['meta', { property: 'og:image:type', content: 'image/png' }],
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
-    ['meta', { name: 'twitter:image', content: 'https://docs.mctl.ai/og-image.png?v=2' }],
+    ['meta', { name: 'twitter:image', content: 'https://docs.mctl.ai/og-image.png?v=3' }],
     // Self-hosted Umami (stats.mctl.ai). data-domains keeps previews and
     // local builds out of the numbers; the website ID is public by design.
     ['script', { src: 'https://stats.mctl.ai/insights.js', defer: '', 'data-website-id': 'a28d097d-de76-4beb-9acc-cffdbb85ccbf', 'data-domains': 'docs.mctl.ai' }],
