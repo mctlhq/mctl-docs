@@ -51,8 +51,7 @@
   --vp-layout-max-width: 1440px;
   --vp-nav-bg-color: var(--surface-bg, #0a0b0d);
   /* Brand → accent */
-  /* brand-1 colours link and active-nav text: use the AA text role (0.14+),
-     falling back to the accent for older token sets. */
+  /* brand-1 colours link and active-nav text: use the AA text role. */
   --vp-c-brand-1: var(--accent-text);
   --vp-c-brand-2: var(--accent-highlight);
   --vp-c-brand-3: var(--accent-highlight);
