@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.84](https://github.com/mctlhq/mctl-docs/compare/0.1.83...0.1.84) (2026-12-30)
+
+
+### Documentation
+
+* drop the dead agent.mctl.ai link ([fd8beeb](https://github.com/mctlhq/mctl-docs/commit/fd8beeb2495be334bdbb98b113dc3b22466c6dd6))
+* drop the dead agent.mctl.ai link ([da529b7](https://github.com/mctlhq/mctl-docs/commit/da529b71092975bc2dc0de9d4f61acec0a596664))
+
 ## [0.1.83](https://github.com/mctlhq/mctl-docs/compare/0.1.82...0.1.83) (2026-12-24)
 
 
