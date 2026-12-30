@@ -243,7 +243,7 @@ The mctl-agent processes alerts from AlertManager. If PRs aren't appearing:
 1. Check that the alert is firing in AlertManager
 2. The agent may have classified the alert as informational (no action needed)
 3. Some alerts are suppressed to reduce noise (e.g. monitoring meta-alerts)
-4. Check agent logs at [agent.mctl.ai](https://agent.mctl.ai)
+4. Check what the agent recorded for the alert: `mctl_list_incidents`, then `mctl_get_incident` for the evidence, analysis, and PR
 
 ### Agent PR was not merged
 
