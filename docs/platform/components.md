@@ -87,7 +87,7 @@ organization.
 
 | | |
 |---|---|
-| **URL** | [agent.mctl.ai](https://agent.mctl.ai) |
+| **Webhook host** | `agent.mctl.ai` (no web UI) |
 | **Language** | Go |
 | **Image** | `ghcr.io/mctlhq/mctl-agent` |
 | **Repo** | [mctlhq/mctl-agent](https://github.com/mctlhq/mctl-agent) |
